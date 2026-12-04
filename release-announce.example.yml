@@ -1,0 +1,21 @@
+# release-announce 配置文件完整示例
+# 通过 with 的 config_file 指定路径，默认 .github/release-announce.yml
+# 优先级：with 参数 > 对应 mode 细分配置 > 全局配置 > 内置默认值
+# 顶层键为全局配置（对 issue / discussions 都生效）
+
+# ---- 全局配置 ----
+body_file: release_body.md # 公告正文文件；通常取 release-changelog 的 body_file 输出
+title: '[发版公告] {{VERSION}}' # 标题模板，决定唯一性；同标题视为同一条公告
+labels: # issue 模式创建公告时携带的标签
+  - 发版公告
+category: General # discussions 模式使用的讨论分类名
+# category_id: DIC_kwDOxxxx # 分类 node id；填了直接使用，省掉一次分类查询
+
+# ---- issue 模式细分 ----
+issue:
+  labels:
+    - 发版公告
+
+# ---- discussions 模式细分 ----
+discussions:
+  category: General

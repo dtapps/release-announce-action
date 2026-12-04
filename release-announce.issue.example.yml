@@ -1,0 +1,11 @@
+# issue 模式配置示例（mode: issue 时生效）
+# 顶层键为全局配置；issue 细分只在 issue 模式下生效
+title: '[发版公告] {{VERSION}}'
+body_file: issue_body.md
+labels:
+  - 发版公告
+
+issue:
+  labels:
+    - 发版公告
+    - 更新日志
