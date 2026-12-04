@@ -1,0 +1,51 @@
+name: 'Release Announce'
+description: '把发布内容发布到 GitHub Issue 或 Discussions，按标题幂等创建或更新'
+author: 'dtapps'
+branding:
+  icon: 'megaphone'
+  color: 'blue'
+
+inputs:
+  mode:
+    description: '发布目标：issue / discussions'
+    required: true
+  token:
+    description: 'GitHub Token；issue 模式需要 issues: write，discussions 模式需要 discussions: write'
+    required: false
+    default: ${{ github.token }}
+  version:
+    description: '本次发布版本号，用于渲染标题模板；通常取 release-changelog 的 version 输出'
+    required: true
+  previous_tag:
+    description: '上一个对比 tag，用于渲染标题模板；通常取 release-changelog 的 previous_tag 输出'
+    required: false
+  body_file:
+    description: '公告正文文件；通常取 release-changelog 的 body_file 输出；默认 release_body.md'
+    required: false
+  title:
+    description: '标题模板，决定唯一性，支持 {{VERSION}} / {{PREVIOUS_TAG}} / {{REPOSLUG}}；默认 [发版公告] {{VERSION}}'
+    required: false
+  labels:
+    description: 'issue 模式创建公告时携带的标签，逗号分隔；默认 发版公告；标签不存在时由 GitHub 忽略'
+    required: false
+  category:
+    description: 'discussions 模式使用的讨论分类名；默认 General'
+    required: false
+  category_id:
+    description: 'discussions 模式的分类 node id；填了直接使用，跳过分类查询'
+    required: false
+  config_file:
+    description: 'YAML 配置文件路径；默认 .github/release-announce.yml，默认路径不存在时静默跳过，显式指定但不存在时失败'
+    required: false
+
+outputs:
+  number:
+    description: '本次创建或更新的 Issue / Discussion 编号'
+  action:
+    description: '本次动作：created 或 updated'
+  url:
+    description: '本次创建或更新的公告地址'
+
+runs:
+  using: 'docker'
+  image: 'Dockerfile'

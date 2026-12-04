@@ -1,0 +1,222 @@
+# release-announce-action
+
+把发布内容发布到 GitHub Issue 或 Discussions 的 GitHub Action：按标题判断唯一性，同标题公告已存在就更新正文，不存在才创建，重跑不会刷出重复公告。
+
+正文直接复用 [release-changelog-action](https://github.com/dtapps/release-changelog-action) 的 `issue` / `discussions` 模式输出，本 Action 不重复生成内容；Go 静态编译，镜像体积小。
+
+## 功能特性
+
+- 两种发布目标：`mode: issue` 发布到仓库 Issue，`mode: discussions` 发布到仓库 Discussions
+- 正文复用 release-changelog 的输出，本 Action 只负责发布
+- 按标题判断唯一性：同标题公告已存在就更新正文，不存在才创建
+- 已关闭（closed）的同标题 Issue 也会更新，不会因为关闭过就再建一条
+- 历史遗留的多条同标题公告会全部更新成同一份内容；Discussion 无法删除，因此不关闭任何一条
+- 同名 Pull Request 不参与匹配，避免把 PR 误判成公告
+- Discussion 分类支持按名称匹配，也支持直接用 `category_id` 跳过分类查询
+- 输出 `number` / `action` / `url`，方便后续流水线引用
+
+## 快速开始
+
+### 前置条件
+
+- Workflow 需要声明对应权限：`mode: issue` 用 `issues: write`；`mode: discussions` 用 `discussions: write`
+- `mode: discussions` 需要在仓库 Settings → General 里开启 Discussions
+- 若使用自定义令牌，需要补齐 Issue 或 Discussions 的读写权限
+
+### 发布到 Issue
+
+先由 `release-changelog-action` 的 `issue` 模式生成公告正文，再把本 Action 放进同一条流水线：
+
+```yaml
+permissions:
+  contents: read
+  issues: write
+
+steps:
+  - name: 检出代码
+    uses: actions/checkout@v7
+    with:
+      fetch-depth: 0
+
+  - name: 生成发版公告正文
+    id: changelog
+    uses: dtapps/release-changelog-action@v1
+    with:
+      mode: issue
+      version: ${{ github.ref_name }}
+      out_file: announcement_body.md
+
+  - name: 发布发版公告
+    id: announce
+    uses: dtapps/release-announce-action@v1
+    with:
+      mode: issue
+      version: ${{ steps.changelog.outputs.version }}
+      previous_tag: ${{ steps.changelog.outputs.previous_tag }}
+      body_file: ${{ steps.changelog.outputs.body_file }}
+```
+
+### 发布到 Discussions
+
+```yaml
+permissions:
+  contents: read
+  discussions: write
+
+steps:
+  - name: 生成发版公告正文
+    id: changelog
+    uses: dtapps/release-changelog-action@v1
+    with:
+      mode: discussions
+      version: ${{ github.ref_name }}
+      out_file: announcement_body.md
+
+  - name: 发布发版公告
+    id: announce
+    uses: dtapps/release-announce-action@v1
+    with:
+      mode: discussions
+      version: ${{ steps.changelog.outputs.version }}
+      previous_tag: ${{ steps.changelog.outputs.previous_tag }}
+      body_file: ${{ steps.changelog.outputs.body_file }}
+      category: General
+```
+
+`body_file` / `version` / `previous_tag` 都来自 release-changelog 的输出，不需要在本 Action 里重新生成。
+
+## 参数说明
+
+| 参数           | 类型   | 默认值                         | 说明                                                             |
+|----------------|--------|--------------------------------|------------------------------------------------------------------|
+| `mode`         | string | 无，必填                       | 发布目标：`issue` / `discussions`                                |
+| `token`        | string | `${{ github.token }}`          | GitHub Token；按模式需要 `issues: write` 或 `discussions: write` |
+| `version`      | string | 无，必填                       | 本次发布版本号；通常取 release-changelog 的 `version` 输出       |
+| `previous_tag` | string | 空                             | 上一个对比 tag；通常取 release-changelog 的 `previous_tag` 输出  |
+| `body_file`    | string | `release_body.md`              | 公告正文文件；通常取 release-changelog 的 `body_file` 输出       |
+| `title`        | string | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性；同标题视为同一条公告                       |
+| `labels`       | string | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔；标签不存在时由 GitHub 忽略   |
+| `category`     | string | `General`                      | `discussions` 模式的讨论分类名                                   |
+| `category_id`  | string | 空                             | `discussions` 模式的分类 node id；填了直接使用，跳过分类查询     |
+| `config_file`  | string | `.github/release-announce.yml` | YAML 配置文件路径，默认路径不存在时忽略                          |
+
+### 占位符
+
+`title` 模板支持以下占位符：
+
+| 占位符             | 替换值                        |
+|--------------------|-------------------------------|
+| `{{VERSION}}`      | 本次发布版本号                |
+| `{{PREVIOUS_TAG}}` | 上一个对比 tag，可为空        |
+| `{{REPOSLUG}}`     | 当前仓库标识，如 `dtapps/app` |
+
+> 占位符是插件自己的模板语法，不是 GitHub Actions 表达式；不要写成 `${{ VERSION }}`。
+
+## 配置文件
+
+默认读取仓库根目录的 `.github/release-announce.yml`，也可用 `config_file` 指定其他路径：
+
+```yaml
+body_file: release_body.md
+title: '[发版公告] {{VERSION}}'
+labels:
+  - 发版公告
+category: General
+
+issue:
+  labels:
+    - 发版公告
+    - 更新日志
+
+discussions:
+  category: Announcements
+  # category_id: DIC_kwDOxxxx
+```
+
+优先级：with 参数 > 对应 mode 的细分配置 > 全局配置 > 内置默认值。显式指定的配置文件不存在会报错；默认路径不存在则忽略。未知字段会报错。
+
+## 唯一性与幂等
+
+- 以渲染后的标题为唯一键，精确匹配。
+- Issue：在 open 与 closed 两种状态下列出仓库 Issue（排除 Pull Request）；命中一条或多条时更新全部命中项，`action=updated`，`number` 取编号最小的一条。
+- Discussions：分页列出仓库全部讨论；命中多条时同样全部更新，`number` 取编号最小的一条。
+- 没有命中时创建，`action=created`。
+- 修改 `title` 模板会改变唯一键：新版本会按新标题新建公告，历史公告不会被自动迁移。
+
+## 权限
+
+Issue 模式：
+
+```yaml
+permissions:
+  contents: read
+  issues: write
+```
+
+Discussions 模式：
+
+```yaml
+permissions:
+  contents: read
+  discussions: write
+```
+
+部分仓库或组织策略下，`GITHUB_TOKEN` 读不到 Discussions（接口返回 404，看起来像「没开启 Discussions」）。此时可配一个带 `Discussions: Read and write` 权限的 PAT 覆盖 `token`，或用 `category_id` 跳过分类查询。
+
+## 输出变量
+
+| 输出     | 说明                                     |
+|----------|------------------------------------------|
+| `number` | 本次创建或更新的 Issue / Discussion 编号 |
+| `action` | `created` 或 `updated`                   |
+| `url`    | 本次创建或更新的公告地址                 |
+
+## 作为 Go 库使用
+
+如果需要在自有 Go 项目中直接调用发布逻辑，可引用 `github.com/dtapps/release-announce-action/pkg/announce`：
+
+```go
+result, err := announce.Run(ctx, announce.Options{
+	Mode:          announce.ModeIssue,
+	Client:        githubClient,
+	Owner:         "dtapps",
+	Repo:          "app",
+	Version:       "v1.2.3",
+	PreviousTag:   "v1.2.2",
+	BodyFile:      "release_body.md",
+	TitleTemplate: "[发版公告] {{VERSION}}",
+	Labels:        []string{"发版公告"},
+}, os.Stdout)
+```
+
+`discussions` 模式需要额外传入 `GraphQL: announce.NewGraphQLClient(endpoint, token)`、`Category` 或 `CategoryID`。
+
+## 排障
+
+### 403 Forbidden
+
+检查 Workflow 或 Job 的 `permissions` 是否包含对应写权限；使用自定义令牌时确认令牌属于目标仓库且有 Issue / Discussions 权限。
+
+### Discussions 返回 404
+
+仓库没开启 Discussions，或令牌没有 Discussions 权限。先到 Settings → General 开启 Discussions，再确认令牌权限；仍失败时配置 `category_id` 跳过分类查询。
+
+### 没有创建新公告，只更新了旧的
+
+这是预期行为：标题相同即视为同一条公告。需要按版本区分时，确认 `title` 模板里包含 `{{VERSION}}`。
+
+### Labels 没有生效
+
+GitHub 会忽略不存在的标签。先在仓库里创建同名标签，或把 `labels` 改成已存在的标签。
+
+### 正文为空或读取失败
+
+确认 `body_file` 指向 release-changelog 已生成的文件，且路径相对 `GITHUB_WORKSPACE` 正确。
+
+## 开发
+
+```bash
+make deps   # 安装依赖
+make check  # vet / lint / test / 漏洞检查
+make format # 格式化
+```

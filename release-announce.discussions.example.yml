@@ -1,0 +1,9 @@
+# discussions 模式配置示例（mode: discussions 时生效）
+# 顶层键为全局配置；discussions 细分只在 discussions 模式下生效
+title: '[发版公告] {{VERSION}}'
+body_file: discussion_body.md
+category: General
+
+discussions:
+  category: Announcements
+  # category_id: DIC_kwDOxxxx # 填了直接使用，跳过分类查询

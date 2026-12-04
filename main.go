@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/dtapps/release-announce-action/pkg/announce"
+	"github.com/google/go-github/v93/github"
+)
+
+// main 启动公告发布任务，并在失败时输出错误并退出。
+func main() {
+	printTimeInfo(os.Stdout)
+	if err := run(os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "错误: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// run 读取并校验参数，交由 announce 包完成 Issue / Discussions 公告的创建或更新。
+func run(stdout, stderr io.Writer) error {
+	s, err := readSettings()
+	if err != nil {
+		return err
+	}
+	printSettings(stderr, s)
+
+	ctx := context.Background()
+	client, err := github.NewClient(
+		github.WithTimeout(60*time.Second),
+		github.WithAuthToken(s.token),
+		github.WithURLs(&s.apiEndpoint, nil),
+	)
+	if err != nil {
+		return fmt.Errorf("初始化 GitHub 客户端失败: %w", err)
+	}
+
+	owner, repo, _ := strings.Cut(s.slug, "/")
+	result, err := announce.Run(ctx, announce.Options{
+		Mode:          s.mode,
+		Client:        client,
+		GraphQL:       announce.NewGraphQLClient(s.graphqlEndpoint, s.token),
+		Owner:         owner,
+		Repo:          repo,
+		Version:       s.version,
+		PreviousTag:   s.previousTag,
+		BodyFile:      s.bodyFile,
+		TitleTemplate: s.title,
+		Labels:        s.labels,
+		Category:      s.category,
+		CategoryID:    s.categoryID,
+		Output:        stdout,
+	}, stdout)
+	if err != nil {
+		return err
+	}
+	if result.URL != "" {
+		_, _ = fmt.Fprintf(stdout, "公告地址: %s\n", result.URL)
+	}
+	return writeOutputs(map[string]string{
+		"number": strconv.Itoa(result.Number),
+		"action": result.Action,
+		"url":    result.URL,
+	})
+}
+
+// writeOutputs 把结果写入 GITHUB_OUTPUT 供后续步骤读取；本地运行未设置时跳过。
+func writeOutputs(outputs map[string]string) error {
+	path := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
+	if path == "" {
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) // #nosec G304,G703 -- GITHUB_OUTPUT 由 GitHub Runner 提供。
+	if err != nil {
+		return fmt.Errorf("打开 GITHUB_OUTPUT 失败: %w", err)
+	}
+	keys := make([]string, 0, len(outputs))
+	for key := range outputs {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := outputs[key]
+		if strings.ContainsAny(value, "\r\n") {
+			_ = file.Close()
+			return fmt.Errorf("输出 %s 包含换行，无法通过 GITHUB_OUTPUT 传递", key)
+		}
+		if _, err := fmt.Fprintf(file, "%s=%s\n", key, value); err != nil {
+			_ = file.Close()
+			return fmt.Errorf("写入输出 %s 失败: %w", key, err)
+		}
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("关闭 GITHUB_OUTPUT 失败: %w", err)
+	}
+	return nil
+}
+
+// localLocation 优先使用 TZ，其次使用系统本地时区，均不可用时回退 UTC。
+func localLocation() *time.Location {
+	if name := strings.TrimSpace(os.Getenv("TZ")); name != "" {
+		if location, err := time.LoadLocation(strings.TrimPrefix(name, ":")); err == nil {
+			return location
+		}
+		return time.UTC
+	}
+	if time.Local != nil {
+		return time.Local
+	}
+	return time.UTC
+}
+
+// printTimeInfo 打印当前时间和时区。
+func printTimeInfo(w io.Writer) {
+	location := localLocation()
+	now := time.Now().In(location)
+	_, _ = fmt.Fprintf(w, "当前时间: %s，时区: %s (%s)\n", now.Format(time.DateTime), location, now.Format("Z07:00"))
+}
