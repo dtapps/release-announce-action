@@ -85,6 +85,60 @@ func TestSplitLabels(t *testing.T) {
 	}
 }
 
+func TestCompileSkipPatterns(t *testing.T) {
+	patterns, err := compileSkipPatterns(" nightly , .*-beta\\..* ,")
+	if err != nil {
+		t.Fatalf("compileSkipPatterns() error = %v", err)
+	}
+	if len(patterns) != 2 {
+		t.Fatalf("compileSkipPatterns() = %d patterns, want 2", len(patterns))
+	}
+	if !patterns[0].MatchString("v20261205000000-nightly.v1.2.0") {
+		t.Error("pattern nightly should match nightly version")
+	}
+	if patterns[0].MatchString("v1.2.3") {
+		t.Error("pattern nightly should not match stable version")
+	}
+	if !patterns[1].MatchString("v1.2.3-beta.1") {
+		t.Error("pattern .*-beta\\..* should match beta version")
+	}
+}
+
+func TestCompileSkipPatternsRejectsInvalid(t *testing.T) {
+	_, err := compileSkipPatterns("nightly,[")
+	if err == nil || !strings.Contains(err.Error(), "skip_versions 含有非法正则") {
+		t.Fatalf("compileSkipPatterns() error = %v, want invalid pattern error", err)
+	}
+}
+
+// TestRunSkipsVersionFromEnvironment 验证版本命中 INPUT_SKIP_VERSIONS 时不调用任何 API 且输出 action=skipped。
+func TestRunSkipsVersionFromEnvironment(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("不应调用 API: %s %s", r.Method, r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	outputFile := filepath.Join(t.TempDir(), "output.txt")
+	setActionEnv(t, server.URL, "issue")
+	t.Setenv("INPUT_VERSION", "v20261205000000-nightly.v1.2.0")
+	t.Setenv("INPUT_SKIP_VERSIONS", "nightly")
+	t.Setenv("GITHUB_OUTPUT", outputFile)
+
+	if err := run(io.Discard, io.Discard); err != nil {
+		t.Fatalf("run() error = %v", err)
+	}
+	outputs, err := os.ReadFile(outputFile) // #nosec G304 -- 测试读取自己创建的临时输出文件。
+	if err != nil {
+		t.Fatalf("read GITHUB_OUTPUT: %v", err)
+	}
+	for _, want := range []string{"number=0", "action=skipped", "url="} {
+		if !strings.Contains(string(outputs), want) {
+			t.Errorf("GITHUB_OUTPUT 缺少 %q: %s", want, outputs)
+		}
+	}
+}
+
 // TestRunIssuesFromEnvironment 验证 Action 环境变量能正确传入 announce 并创建 Issue。
 func TestRunIssuesFromEnvironment(t *testing.T) {
 	var created map[string]any
@@ -211,6 +265,11 @@ func TestReadSettingsValidationErrors(t *testing.T) {
 			name:        "invalid graphql url",
 			errContains: "GraphQL 地址",
 			setup:       func(t *testing.T) { t.Setenv("GITHUB_GRAPHQL_URL", "ht tp://bad") },
+		},
+		{
+			name:        "invalid skip pattern",
+			errContains: "skip_versions",
+			setup:       func(t *testing.T) { t.Setenv("INPUT_SKIP_VERSIONS", "nightly,[") },
 		},
 		{
 			name:        "invalid api url",

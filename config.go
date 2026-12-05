@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/dtapps/release-announce-action/pkg/announce"
@@ -18,11 +19,12 @@ const defaultConfigPath = ".github/release-announce.yml"
 
 // fileConfig 对应配置文件（全局部分或 issue / discussions 下的模式部分）；指针为 nil 表示未设置。
 type fileConfig struct {
-	BodyFile   *string  `yaml:"body_file"`
-	Title      *string  `yaml:"title"`
-	Labels     []string `yaml:"labels"`
-	Category   *string  `yaml:"category"`
-	CategoryID *string  `yaml:"category_id"`
+	BodyFile     *string  `yaml:"body_file"`
+	Title        *string  `yaml:"title"`
+	Labels       []string `yaml:"labels"`
+	Category     *string  `yaml:"category"`
+	CategoryID   *string  `yaml:"category_id"`
+	SkipVersions *string  `yaml:"skip_versions"`
 }
 
 func (c *fileConfig) bodyFileString() string {
@@ -58,6 +60,13 @@ func (c *fileConfig) categoryIDString() string {
 		return ""
 	}
 	return *c.CategoryID
+}
+
+func (c *fileConfig) skipVersionsString() string {
+	if c == nil || c.SkipVersions == nil {
+		return ""
+	}
+	return *c.SkipVersions
 }
 
 // configFile 是配置文件的顶层结构：全局配置内联，模式细分配置按当前 mode 选择。
@@ -112,6 +121,7 @@ type settings struct {
 	labels          []string
 	category        string
 	categoryID      string
+	skipVerPat      []*regexp.Regexp
 	configFile      string
 	apiEndpoint     string
 	graphqlEndpoint string
@@ -158,6 +168,17 @@ func readSettings() (settings, error) {
 	s.title, s.sources["title"] = resolveParam("INPUT_TITLE", announce.DefaultTitleTemplate, modeSection.titleString(), cfgFile.titleString())
 	s.category, s.sources["category"] = resolveParam("INPUT_CATEGORY", announce.DefaultCategory, modeSection.categoryString(), cfgFile.categoryString())
 	s.categoryID, s.sources["category_id"] = resolveParam("INPUT_CATEGORY_ID", "", modeSection.categoryIDString(), cfgFile.categoryIDString())
+
+	skipValue, skipSource := resolveParam("INPUT_SKIP_VERSIONS", "", modeSection.skipVersionsString(), cfgFile.skipVersionsString())
+	s.sources["skip_versions"] = skipSource
+	if strings.TrimSpace(skipValue) != "" {
+		patterns, parseErr := compileSkipPatterns(skipValue)
+		if parseErr != nil {
+			errs = append(errs, parseErr.Error())
+		} else {
+			s.skipVerPat = patterns
+		}
+	}
 
 	labelsValue, labelsSource := resolveParam("INPUT_LABELS", announce.DefaultLabel, modeSection.labelsString(), cfgFile.labelsString())
 	s.sources["labels"] = labelsSource
@@ -212,6 +233,13 @@ func printSettings(w io.Writer, s settings) {
 	_, _ = fmt.Fprintf(w, "  labels=%s（Issue 标签，%s）\n", strings.Join(s.labels, ","), s.sources["labels"])
 	_, _ = fmt.Fprintf(w, "  category=%s（讨论分类，%s）\n", s.category, s.sources["category"])
 	_, _ = fmt.Fprintf(w, "  category_id=%s（讨论分类 ID，%s）\n", s.categoryID, s.sources["category_id"])
+	if len(s.skipVerPat) > 0 {
+		patterns := make([]string, 0, len(s.skipVerPat))
+		for _, pattern := range s.skipVerPat {
+			patterns = append(patterns, pattern.String())
+		}
+		_, _ = fmt.Fprintf(w, "  skip_versions=%s（版本跳过规则，%s）\n", strings.Join(patterns, ","), s.sources["skip_versions"])
+	}
 	_, _ = fmt.Fprintf(w, "  api_endpoint=%s（REST API 地址）\n", s.apiEndpoint)
 	_, _ = fmt.Fprintf(w, "  graphql_endpoint=%s（GraphQL API 地址）\n", s.graphqlEndpoint)
 	_, _ = fmt.Fprintf(w, "  repository=%s（目标仓库）\n", s.slug)
@@ -235,6 +263,28 @@ func splitLabels(value string) []string {
 		}
 	}
 	return labels
+}
+
+// compileSkipPatterns 把逗号分隔的版本跳过规则编译成正则列表。
+func compileSkipPatterns(value string) ([]*regexp.Regexp, error) {
+	var patterns []*regexp.Regexp
+	var invalid []string
+	for item := range strings.SplitSeq(value, ",") {
+		expr := strings.TrimSpace(item)
+		if expr == "" {
+			continue
+		}
+		pattern, err := regexp.Compile(expr)
+		if err != nil {
+			invalid = append(invalid, fmt.Sprintf("%q（%v）", expr, err))
+			continue
+		}
+		patterns = append(patterns, pattern)
+	}
+	if len(invalid) > 0 {
+		return nil, fmt.Errorf("skip_versions 含有非法正则: %s", strings.Join(invalid, "; "))
+	}
+	return patterns, nil
 }
 
 // resolveWorkspacePath 把相对路径解析到 GITHUB_WORKSPACE 下，绝对路径原样保留。

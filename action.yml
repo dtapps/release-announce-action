@@ -34,6 +34,9 @@ inputs:
   category_id:
     description: 'discussions 模式的分类 node id；填了直接使用，跳过分类查询'
     required: false
+  skip_versions:
+    description: '版本跳过规则，逗号分隔的正则；版本命中任一则跳过公告（正常退出不报错），如 nightly'
+    required: false
   config_file:
     description: 'YAML 配置文件路径；默认 .github/release-announce.yml，默认路径不存在时静默跳过，显式指定但不存在时失败'
     required: false
@@ -42,7 +45,7 @@ outputs:
   number:
     description: '本次创建或更新的 Issue / Discussion 编号'
   action:
-    description: '本次动作：created 或 updated'
+    description: '本次动作：created、updated 或 skipped（版本命中 skip_versions 时跳过）'
   url:
     description: '本次创建或更新的公告地址'
 

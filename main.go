@@ -55,6 +55,7 @@ func run(stdout, stderr io.Writer) error {
 		Labels:        s.labels,
 		Category:      s.category,
 		CategoryID:    s.categoryID,
+		SkipPatterns:  s.skipVerPat,
 		Output:        stdout,
 	}, stdout)
 	if err != nil {

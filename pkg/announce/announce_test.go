@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -211,6 +212,40 @@ func TestRunIgnoresPullRequests(t *testing.T) {
 	}
 	if result.Action != ActionCreated || result.Number != 9 || createCalls != 1 {
 		t.Fatalf("result = %+v, createCalls = %d; want created #9 once", result, createCalls)
+	}
+}
+
+// TestRunSkipsVersionMatchingSkipPattern 验证版本命中跳过规则时不调用任何 API，正常退出。
+func TestRunSkipsVersionMatchingSkipPattern(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("不应调用 API: %s %s", r.Method, r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	pattern, err := regexp.Compile("nightly")
+	if err != nil {
+		t.Fatalf("compile pattern: %v", err)
+	}
+
+	var output strings.Builder
+	result, err := Run(context.Background(), Options{
+		Mode:         ModeIssue,
+		Client:       newTestClient(t, server.URL),
+		Owner:        "acme",
+		Repo:         "app",
+		Version:      "v20261205000000-nightly.v1.2.0",
+		BodyFile:     newBodyFile(t, "正文"),
+		SkipPatterns: []*regexp.Regexp{pattern},
+	}, &output)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if result.Action != ActionSkipped || result.Number != 0 || result.URL != "" {
+		t.Fatalf("Run() result = %+v, want skipped with empty number and url", result)
+	}
+	if !strings.Contains(output.String(), "命中跳过规则") {
+		t.Errorf("output = %q, want skip message", output.String())
 	}
 }
 

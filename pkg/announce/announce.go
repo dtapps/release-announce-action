@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -36,29 +37,31 @@ const (
 const (
 	ActionCreated = "created"
 	ActionUpdated = "updated"
+	ActionSkipped = "skipped"
 )
 
 // Options 是一次公告发布任务的输入参数。
 type Options struct {
-	Mode          string         // 发布目标：issue / discussions
-	Client        *github.Client // GitHub REST 客户端，issue 模式必填
-	GraphQL       *GraphQLClient // GitHub GraphQL 客户端，discussions 模式必填
-	Owner         string         // 仓库所有者，必填
-	Repo          string         // 仓库名称，必填
-	Version       string         // 本次发布的版本号，必填
-	PreviousTag   string         // 上一个对比基准 tag，可为空
-	BodyFile      string         // 公告正文文件，通常由 release-changelog 的 issue / discussions 模式生成
-	TitleTemplate string         // 标题模板，支持 {{VERSION}} / {{PREVIOUS_TAG}} / {{REPOSLUG}}
-	Labels        []string       // issue 模式创建时携带的标签
-	Category      string         // discussions 模式使用的分类名
-	CategoryID    string         // discussions 模式的分类 node id；非空时跳过分类查询
-	Output        io.Writer      // 运行日志输出，nil 时丢弃
+	Mode          string           // 发布目标：issue / discussions
+	Client        *github.Client   // GitHub REST 客户端，issue 模式必填
+	GraphQL       *GraphQLClient   // GitHub GraphQL 客户端，discussions 模式必填
+	Owner         string           // 仓库所有者，必填
+	Repo          string           // 仓库名称，必填
+	Version       string           // 本次发布的版本号，必填
+	PreviousTag   string           // 上一个对比基准 tag，可为空
+	BodyFile      string           // 公告正文文件，通常由 release-changelog 的 issue / discussions 模式生成
+	TitleTemplate string           // 标题模板，支持 {{VERSION}} / {{PREVIOUS_TAG}} / {{REPOSLUG}}
+	Labels        []string         // issue 模式创建时携带的标签
+	Category      string           // discussions 模式使用的分类名
+	CategoryID    string           // discussions 模式的分类 node id；非空时跳过分类查询
+	SkipPatterns  []*regexp.Regexp // 版本跳过正则列表；版本命中任一则跳过发布（正常退出，不报错）
+	Output        io.Writer        // 运行日志输出，nil 时丢弃
 }
 
 // Result 汇总一次公告发布的结果。
 type Result struct {
 	Number int    // 本次创建或更新的 Issue / Discussion 编号
-	Action string // 本次动作：created / updated
+	Action string // 本次动作：created / updated / skipped
 	URL    string // 本次创建或更新的公告地址
 }
 
@@ -103,6 +106,14 @@ func Run(ctx context.Context, opts Options, out io.Writer) (Result, error) {
 	}
 	opts = opts.withDefaults()
 	opts.Output = out
+
+	for _, pattern := range opts.SkipPatterns {
+		if pattern.MatchString(opts.Version) {
+			result.Action = ActionSkipped
+			_, _ = fmt.Fprintf(out, "版本 %s 命中跳过规则 %q，跳过发版公告\n", opts.Version, pattern.String())
+			return result, nil
+		}
+	}
 
 	body, err := os.ReadFile(opts.BodyFile) // #nosec G304 -- 路径来自流水线 body_file 参数，读取用户指定文件是预期行为。
 	if err != nil {

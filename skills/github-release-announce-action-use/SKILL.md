@@ -59,18 +59,19 @@ permissions:
 
 ## 参数
 
-| 参数           | 默认值                         | 说明                                                       |
-|----------------|--------------------------------|------------------------------------------------------------|
-| `mode`         | 必填                           | `issue` / `discussions`                                    |
-| `token`        | `${{ github.token }}`          | 具有 Issue 或 Discussions 写权限的 Token                   |
-| `version`      | 必填                           | 本次发布版本号，通常取 release-changelog 的 `version` 输出 |
-| `previous_tag` | 空                             | 上一个对比 tag，通常取 `previous_tag` 输出                 |
-| `body_file`    | `release_body.md`              | 公告正文文件，通常取 `body_file` 输出                      |
-| `title`        | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性                                       |
-| `labels`       | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔                         |
-| `category`     | `General`                      | `discussions` 模式的讨论分类名                             |
-| `category_id`  | 空                             | `discussions` 模式的分类 node id，填了跳过分类查询         |
-| `config_file`  | `.github/release-announce.yml` | YAML 配置文件路径                                          |
+| 参数            | 默认值                         | 说明                                                                           |
+|-----------------|--------------------------------|--------------------------------------------------------------------------------|
+| `mode`          | 必填                           | `issue` / `discussions`                                                        |
+| `token`         | `${{ github.token }}`          | 具有 Issue 或 Discussions 写权限的 Token                                       |
+| `version`       | 必填                           | 本次发布版本号，通常取 release-changelog 的 `version` 输出                     |
+| `previous_tag`  | 空                             | 上一个对比 tag，通常取 `previous_tag` 输出                                     |
+| `body_file`     | `release_body.md`              | 公告正文文件，通常取 `body_file` 输出                                          |
+| `title`         | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性                                                           |
+| `labels`        | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔                                             |
+| `category`      | `General`                      | `discussions` 模式的讨论分类名                                                 |
+| `category_id`   | 空                             | `discussions` 模式的分类 node id，填了跳过分类查询                             |
+| `skip_versions` | 空                             | 逗号分隔的版本跳过正则；版本命中任一则跳过公告（正常退出不报错），如 `nightly` |
+| `config_file`   | `.github/release-announce.yml` | YAML 配置文件路径                                                              |
 
 `title` 支持 `{{VERSION}}`、`{{PREVIOUS_TAG}}`、`{{REPOSLUG}}` 三个占位符；这是插件模板语法，不是 Actions 表达式。
 
@@ -80,7 +81,7 @@ permissions:
 
 - 全局配置直接写在顶层；`issue` / `discussions` 下按模式细分，覆盖全局同名参数。
 - 优先级：with 参数 > 对应 mode 细分配置 > 全局配置 > 内置默认值。
-- 可配置项：`body_file`、`title`、`labels`、`category`、`category_id`。
+- 可配置项：`body_file`、`title`、`labels`、`category`、`category_id`、`skip_versions`。
 - 显式指定的文件不存在会报错；默认路径不存在则忽略。
 - 未知字段会报错；执行日志会标注每个参数的实际来源。
 
@@ -91,16 +92,33 @@ permissions:
 - 命中一条或多条时更新全部命中项，`action=updated`，`number` 取编号最小的一条。
 - 没有命中时创建，`action=created`。
 - 修改 `title` 模板会改变唯一键，新版本会新建公告，历史公告不会自动迁移。
+- `skip_versions` 是逗号分隔的正则，版本命中任一则跳过公告（`action=skipped`，正常退出，不报错）。子串匹配不锚定首尾，`nightly` 即可命中 `v20261205000000-nightly.v1.2.0` 这类时间戳 nightly 版本。
+
+## 版本过滤
+
+`skip_versions` 典型场景是过滤 nightly（每天一个 tag），避免 Issue / Discussions 被刷成日报：
+
+```yaml
+- name: 发布发版公告
+  uses: dtapps/release-announce-action@v1
+  with:
+    mode: issue
+    version: ${{ steps.changelog.outputs.version }}
+    body_file: ${{ steps.changelog.outputs.body_file }}
+    skip_versions: nightly
+```
+
+也可以用锚定写法精确控制，如 `^v\d+-rc\.` 只跳过 rc 版本，或 `nightly|.*-beta\..*` 组合多个条件。
 
 ## 输出
 
 执行前会把解析后的输入参数打印到标准错误输出（Token 已脱敏为 `******`，每个参数标注来源）；发布结果写入 `GITHUB_OUTPUT`：
 
-| 输出     | 说明                                     |
-|----------|------------------------------------------|
-| `number` | 本次创建或更新的 Issue / Discussion 编号 |
-| `action` | `created` 或 `updated`                   |
-| `url`    | 本次创建或更新的公告地址                 |
+| 输出     | 说明                                                                 |
+|----------|----------------------------------------------------------------------|
+| `number` | 本次创建或更新的 Issue / Discussion 编号                             |
+| `action` | `created`、`updated` 或 `skipped`（版本命中 `skip_versions` 时跳过） |
+| `url`    | 本次创建或更新的公告地址                                             |
 
 ## 配置示例
 

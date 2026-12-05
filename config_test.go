@@ -149,6 +149,7 @@ func TestReadSettingsResolvesFromConfigFile(t *testing.T) {
 title: '[全局] {{VERSION}}'
 labels:
   - 全局标签
+skip_versions: nightly
 issue:
   body_file: issue_body.md
 `
@@ -176,6 +177,9 @@ issue:
 		}
 		if s.sources["labels"] != "全局配置" || len(s.labels) != 1 || s.labels[0] != "全局标签" {
 			t.Fatalf("labels = %v (%s), want [全局标签] (全局配置)", s.labels, s.sources["labels"])
+		}
+		if s.sources["skip_versions"] != "全局配置" || len(s.skipVerPat) != 1 || s.skipVerPat[0].String() != "nightly" {
+			t.Fatalf("skipVerPat = %v (%s), want [nightly] (全局配置)", s.skipVerPat, s.sources["skip_versions"])
 		}
 	})
 

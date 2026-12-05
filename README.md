@@ -87,18 +87,19 @@ steps:
 
 ## 参数说明
 
-| 参数           | 类型   | 默认值                         | 说明                                                             |
-|----------------|--------|--------------------------------|------------------------------------------------------------------|
-| `mode`         | string | 无，必填                       | 发布目标：`issue` / `discussions`                                |
-| `token`        | string | `${{ github.token }}`          | GitHub Token；按模式需要 `issues: write` 或 `discussions: write` |
-| `version`      | string | 无，必填                       | 本次发布版本号；通常取 release-changelog 的 `version` 输出       |
-| `previous_tag` | string | 空                             | 上一个对比 tag；通常取 release-changelog 的 `previous_tag` 输出  |
-| `body_file`    | string | `release_body.md`              | 公告正文文件；通常取 release-changelog 的 `body_file` 输出       |
-| `title`        | string | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性；同标题视为同一条公告                       |
-| `labels`       | string | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔；标签不存在时由 GitHub 忽略   |
-| `category`     | string | `General`                      | `discussions` 模式的讨论分类名                                   |
-| `category_id`  | string | 空                             | `discussions` 模式的分类 node id；填了直接使用，跳过分类查询     |
-| `config_file`  | string | `.github/release-announce.yml` | YAML 配置文件路径，默认路径不存在时忽略                          |
+| 参数            | 类型   | 默认值                         | 说明                                                                           |
+|-----------------|--------|--------------------------------|--------------------------------------------------------------------------------|
+| `mode`          | string | 无，必填                       | 发布目标：`issue` / `discussions`                                              |
+| `token`         | string | `${{ github.token }}`          | GitHub Token；按模式需要 `issues: write` 或 `discussions: write`               |
+| `version`       | string | 无，必填                       | 本次发布版本号；通常取 release-changelog 的 `version` 输出                     |
+| `previous_tag`  | string | 空                             | 上一个对比 tag；通常取 release-changelog 的 `previous_tag` 输出                |
+| `body_file`     | string | `release_body.md`              | 公告正文文件；通常取 release-changelog 的 `body_file` 输出                     |
+| `title`         | string | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性；同标题视为同一条公告                                     |
+| `labels`        | string | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔；标签不存在时由 GitHub 忽略                 |
+| `category`      | string | `General`                      | `discussions` 模式的讨论分类名                                                 |
+| `category_id`   | string | 空                             | `discussions` 模式的分类 node id；填了直接使用，跳过分类查询                   |
+| `skip_versions` | string | 空                             | 逗号分隔的版本跳过正则；版本命中任一则跳过公告（正常退出不报错），如 `nightly` |
+| `config_file`   | string | `.github/release-announce.yml` | YAML 配置文件路径，默认路径不存在时忽略                                        |
 
 ### 占位符
 
@@ -123,6 +124,9 @@ labels:
   - 发版公告
 category: General
 
+# 版本跳过规则：逗号分隔的正则；版本命中任一则跳过公告（正常退出，不报错）
+skip_versions: nightly
+
 issue:
   labels:
     - 发版公告
@@ -142,6 +146,22 @@ discussions:
 - Discussions：分页列出仓库全部讨论；命中多条时同样全部更新，`number` 取编号最小的一条。
 - 没有命中时创建，`action=created`。
 - 修改 `title` 模板会改变唯一键：新版本会按新标题新建公告，历史公告不会被自动迁移。
+
+## 版本过滤
+
+`skip_versions` 支持逗号分隔的正则表达式，版本号命中任一则跳过公告（正常退出，不报错），典型场景是过滤 nightly：
+
+```yaml
+- name: 发布发版公告
+  uses: dtapps/release-announce-action@v1
+  with:
+    mode: issue
+    version: ${{ steps.changelog.outputs.version }}
+    body_file: ${{ steps.changelog.outputs.body_file }}
+    skip_versions: nightly
+```
+
+匹配方式是子串匹配（不锚定首尾），所以 `nightly` 能命中 `v20261205000000-nightly.v1.2.0` 这类时间戳 nightly 版本。也可以用锚定写法精确控制，如 `^v\d+-rc\.` 只跳过 rc 版本，或 `nightly|.*-beta\..*` 组合多个条件。跳过时 `action` 输出为 `skipped`，`number` 与 `url` 为空。
 
 ## 权限
 
@@ -165,11 +185,11 @@ permissions:
 
 ## 输出变量
 
-| 输出     | 说明                                     |
-|----------|------------------------------------------|
-| `number` | 本次创建或更新的 Issue / Discussion 编号 |
-| `action` | `created` 或 `updated`                   |
-| `url`    | 本次创建或更新的公告地址                 |
+| 输出     | 说明                                                                 |
+|----------|----------------------------------------------------------------------|
+| `number` | 本次创建或更新的 Issue / Discussion 编号                             |
+| `action` | `created`、`updated` 或 `skipped`（版本命中 `skip_versions` 时跳过） |
+| `url`    | 本次创建或更新的公告地址                                             |
 
 ## 作为 Go 库使用
 
