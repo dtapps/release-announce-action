@@ -1,5 +1,7 @@
 # release-announce-action
 
+[![GitHub 访问](https://visitor-badge.laobi.icu/badge?page_id=github/dtapps/release-announce-action)](https://github.com/dtapps/release-announce-action) [![GitHub 最新版本](https://img.shields.io/github/v/release/dtapps/release-announce-action?style=flat)](https://github.com/dtapps/release-announce-action/releases) [![GitHub 距离上次发布](https://img.shields.io/github/release-date/dtapps/release-announce-action)](https://github.com/dtapps/release-announce-action) [![GHCR 拉取次数](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fghcr-badge.elias.eu.org%2Fapi%2Fdtapps%2Frelease-announce-action%2Frelease-announce-action&query=downloadCount&label=ghcr%20pulls&logo=docker&logoColor=white&color=2496ed)](https://github.com/dtapps/release-announce-action/pkgs/container/release-announce-action) [![GitHub 仓库年龄](https://img.shields.io/github/created-at/dtapps/release-announce-action)](https://github.com/dtapps/release-announce-action) [![Go 版本](https://img.shields.io/github/go-mod/go-version/dtapps/release-announce-action?style=flat)](https://go.dev/) [![许可证](https://img.shields.io/github/license/dtapps/release-announce-action?style=flat)](LICENSE)
+
 把发布内容发布到 GitHub Issue 或 Discussions 的 GitHub Action：按标题判断唯一性，同标题公告已存在就更新正文，不存在才创建，重跑不会刷出重复公告。
 
 正文直接复用 [release-changelog-action](https://github.com/dtapps/release-changelog-action) 的 `issue` / `discussions` 模式输出，本 Action 不重复生成内容；Go 静态编译，镜像体积小。
@@ -240,3 +242,11 @@ make deps   # 安装依赖
 make check  # vet / lint / test / 漏洞检查
 make format # 格式化
 ```
+
+## Star 走势
+
+[![Star 走势](https://api.star-history.com/chart?repos=dtapps/release-announce-action&type=date&legend=top-left)](https://www.star-history.com/?repos=dtapps%2Fskills&type=date&legend=top-left)
+
+## 下载量统计图
+
+[![下载量统计图](https://release-monitor.com/chart/dtapps/release-announce-action.svg?stable=5)](https://release-monitor.com/#/dtapps/release-announce-action)
