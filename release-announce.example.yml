@@ -1,5 +1,5 @@
 # release-announce 配置文件完整示例
-# 通过 with 的 config_file 指定路径，默认 .github/release-announce.yml
+# 通过 with 的 config_file 指定路径（只支持 .yml / .yaml）；不传时依次尝试 .github/release-announce.yml、.github/release-announce.yaml，都不存在则忽略
 # 优先级：with 参数 > 对应 mode 细分配置 > 全局配置 > 内置默认值
 # 顶层键为全局配置（对 issue / discussions 都生效）
 

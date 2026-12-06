@@ -89,19 +89,19 @@ steps:
 
 ## 参数说明
 
-| 参数            | 类型   | 默认值                         | 说明                                                                           |
-|-----------------|--------|--------------------------------|--------------------------------------------------------------------------------|
-| `mode`          | string | 无，必填                       | 发布目标：`issue` / `discussions`                                              |
-| `token`         | string | `${{ github.token }}`          | GitHub Token；按模式需要 `issues: write` 或 `discussions: write`               |
-| `version`       | string | 无，必填                       | 本次发布版本号；通常取 release-changelog 的 `version` 输出                     |
-| `previous_tag`  | string | 空                             | 上一个对比 tag；通常取 release-changelog 的 `previous_tag` 输出                |
-| `body_file`     | string | `release_body.md`              | 公告正文文件；通常取 release-changelog 的 `body_file` 输出                     |
-| `title`         | string | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性；同标题视为同一条公告                                     |
-| `labels`        | string | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔；标签不存在时由 GitHub 忽略                 |
-| `category`      | string | `General`                      | `discussions` 模式的讨论分类名                                                 |
-| `category_id`   | string | 空                             | `discussions` 模式的分类 node id；填了直接使用，跳过分类查询                   |
-| `skip_versions` | string | 空                             | 逗号分隔的版本跳过正则；版本命中任一则跳过公告（正常退出不报错），如 `nightly` |
-| `config_file`   | string | `.github/release-announce.yml` | YAML 配置文件路径，默认路径不存在时忽略                                        |
+| 参数            | 类型   | 默认值                                                                    | 说明                                                                           |
+|-----------------|--------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `mode`          | string | 无，必填                                                                  | 发布目标：`issue` / `discussions`                                              |
+| `token`         | string | `${{ github.token }}`                                                     | GitHub Token；按模式需要 `issues: write` 或 `discussions: write`               |
+| `version`       | string | 无，必填                                                                  | 本次发布版本号；通常取 release-changelog 的 `version` 输出                     |
+| `previous_tag`  | string | 空                                                                        | 上一个对比 tag；通常取 release-changelog 的 `previous_tag` 输出                |
+| `body_file`     | string | `release_body.md`                                                         | 公告正文文件；通常取 release-changelog 的 `body_file` 输出                     |
+| `title`         | string | `[发版公告] {{VERSION}}`                                                  | 标题模板，决定唯一性；同标题视为同一条公告                                     |
+| `labels`        | string | `发版公告`                                                                | `issue` 模式创建时的标签，逗号分隔；标签不存在时由 GitHub 忽略                 |
+| `category`      | string | `General`                                                                 | `discussions` 模式的讨论分类名                                                 |
+| `category_id`   | string | 空                                                                        | `discussions` 模式的分类 node id；填了直接使用，跳过分类查询                   |
+| `skip_versions` | string | 空                                                                        | 逗号分隔的版本跳过正则；版本命中任一则跳过公告（正常退出不报错），如 `nightly` |
+| `config_file`   | string | 依次尝试 `.github/release-announce.yml` / `.github/release-announce.yaml` | YAML 配置文件路径，只支持 `.yml` / `.yaml`；文件不存在时忽略                   |
 
 ### 占位符
 
@@ -117,7 +117,7 @@ steps:
 
 ## 配置文件
 
-默认读取仓库根目录的 `.github/release-announce.yml`，也可用 `config_file` 指定其他路径：
+不传 `config_file` 时依次尝试仓库根目录的 `.github/release-announce.yml`、`.github/release-announce.yaml`；也可用 `config_file` 指定其他路径（只支持 `.yml` / `.yaml`）：
 
 ```yaml
 body_file: release_body.md
@@ -139,7 +139,7 @@ discussions:
   # category_id: DIC_kwDOxxxx
 ```
 
-优先级：with 参数 > 对应 mode 的细分配置 > 全局配置 > 内置默认值。显式指定的配置文件不存在会报错；默认路径不存在则忽略。未知字段会报错。
+优先级：with 参数 > 对应 mode 的细分配置 > 全局配置 > 内置默认值。配置文件不是必需的：文件不存在（不传时的默认路径，或显式指定的路径）时直接忽略，不报错；未知字段会报错。
 
 ## 唯一性与幂等
 

@@ -59,30 +59,30 @@ permissions:
 
 ## 参数
 
-| 参数            | 默认值                         | 说明                                                                           |
-|-----------------|--------------------------------|--------------------------------------------------------------------------------|
-| `mode`          | 必填                           | `issue` / `discussions`                                                        |
-| `token`         | `${{ github.token }}`          | 具有 Issue 或 Discussions 写权限的 Token                                       |
-| `version`       | 必填                           | 本次发布版本号，通常取 release-changelog 的 `version` 输出                     |
-| `previous_tag`  | 空                             | 上一个对比 tag，通常取 `previous_tag` 输出                                     |
-| `body_file`     | `release_body.md`              | 公告正文文件，通常取 `body_file` 输出                                          |
-| `title`         | `[发版公告] {{VERSION}}`       | 标题模板，决定唯一性                                                           |
-| `labels`        | `发版公告`                     | `issue` 模式创建时的标签，逗号分隔                                             |
-| `category`      | `General`                      | `discussions` 模式的讨论分类名                                                 |
-| `category_id`   | 空                             | `discussions` 模式的分类 node id，填了跳过分类查询                             |
-| `skip_versions` | 空                             | 逗号分隔的版本跳过正则；版本命中任一则跳过公告（正常退出不报错），如 `nightly` |
-| `config_file`   | `.github/release-announce.yml` | YAML 配置文件路径                                                              |
+| 参数            | 默认值                                                                    | 说明                                                                           |
+|-----------------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `mode`          | 必填                                                                      | `issue` / `discussions`                                                        |
+| `token`         | `${{ github.token }}`                                                     | 具有 Issue 或 Discussions 写权限的 Token                                       |
+| `version`       | 必填                                                                      | 本次发布版本号，通常取 release-changelog 的 `version` 输出                     |
+| `previous_tag`  | 空                                                                        | 上一个对比 tag，通常取 `previous_tag` 输出                                     |
+| `body_file`     | `release_body.md`                                                         | 公告正文文件，通常取 `body_file` 输出                                          |
+| `title`         | `[发版公告] {{VERSION}}`                                                  | 标题模板，决定唯一性                                                           |
+| `labels`        | `发版公告`                                                                | `issue` 模式创建时的标签，逗号分隔                                             |
+| `category`      | `General`                                                                 | `discussions` 模式的讨论分类名                                                 |
+| `category_id`   | 空                                                                        | `discussions` 模式的分类 node id，填了跳过分类查询                             |
+| `skip_versions` | 空                                                                        | 逗号分隔的版本跳过正则；版本命中任一则跳过公告（正常退出不报错），如 `nightly` |
+| `config_file`   | 依次尝试 `.github/release-announce.yml` / `.github/release-announce.yaml` | YAML 配置文件路径，只支持 `.yml` / `.yaml`                                     |
 
 `title` 支持 `{{VERSION}}`、`{{PREVIOUS_TAG}}`、`{{REPOSLUG}}` 三个占位符；这是插件模板语法，不是 Actions 表达式。
 
 ## 配置文件
 
-可选使用 YAML 配置文件（默认 `.github/release-announce.yml`，可用 `config_file` 指定）：
+可选使用 YAML 配置文件（只支持 `.yml` / `.yaml`；不传 `config_file` 时依次尝试 `.github/release-announce.yml`、`.github/release-announce.yaml`，也可用 `config_file` 指定）：
 
 - 全局配置直接写在顶层；`issue` / `discussions` 下按模式细分，覆盖全局同名参数。
 - 优先级：with 参数 > 对应 mode 细分配置 > 全局配置 > 内置默认值。
 - 可配置项：`body_file`、`title`、`labels`、`category`、`category_id`、`skip_versions`。
-- 显式指定的文件不存在会报错；默认路径不存在则忽略。
+- 配置文件不是必需的：文件不存在（默认路径或显式指定）时直接忽略、不报错。
 - 未知字段会报错；执行日志会标注每个参数的实际来源。
 
 ## 唯一性与幂等

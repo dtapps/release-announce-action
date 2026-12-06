@@ -15,7 +15,31 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const defaultConfigPath = ".github/release-announce.yml"
+// defaultConfigName 是默认配置文件名（不含后缀），按 .yml、.yaml 依次尝试。
+const defaultConfigName = ".github/release-announce"
+
+// configExts 是允许的配置文件后缀，也是默认配置文件的查找顺序。
+var configExts = []string{".yml", ".yaml"}
+
+// hasConfigExt 判断路径后缀是否为支持的配置文件后缀。
+func hasConfigExt(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".yml", ".yaml":
+		return true
+	}
+	return false
+}
+
+// findDefaultConfigFile 返回第一个存在的默认配置文件；都不存在时返回空路径。
+func findDefaultConfigFile() string {
+	for _, ext := range configExts {
+		path := defaultConfigName + ext
+		if _, err := os.Stat(path); err == nil {
+			return path
+		}
+	}
+	return ""
+}
 
 // fileConfig 对应配置文件（全局部分或 issue / discussions 下的模式部分）；指针为 nil 表示未设置。
 type fileConfig struct {
@@ -90,14 +114,14 @@ func (c *configFile) section(mode string) *fileConfig {
 	return nil
 }
 
-// loadConfigFile 读取 YAML 配置文件；默认路径不存在时返回空配置，显式指定的路径不存在时报错。
-func loadConfigFile(path string, explicit bool) (*configFile, error) {
+// loadConfigFile 读取并解析 YAML 配置文件；路径为空或文件不存在时返回空配置（配置文件非必需）。
+func loadConfigFile(path string) (*configFile, error) {
 	if path == "" {
 		return &configFile{}, nil
 	}
 	data, err := os.ReadFile(path) // #nosec G304 -- 路径来自 Action config_file 参数，属预期功能输入
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) && !explicit {
+		if errors.Is(err, os.ErrNotExist) {
 			return &configFile{}, nil
 		}
 		return nil, fmt.Errorf("读取配置文件 %s 失败: %w", path, err)
@@ -143,13 +167,17 @@ func readSettings() (settings, error) {
 	s.token = getEnv("INPUT_TOKEN", os.Getenv("GITHUB_TOKEN"))
 	s.slug = strings.TrimSpace(os.Getenv("GITHUB_REPOSITORY"))
 
-	s.configFile = getEnv("INPUT_CONFIG_FILE", defaultConfigPath)
-	if _, ok := lookupEnvNonEmpty("INPUT_CONFIG_FILE"); ok {
+	if value, ok := lookupEnvNonEmpty("INPUT_CONFIG_FILE"); ok {
+		if !hasConfigExt(value) {
+			return settings{}, fmt.Errorf("参数 config_file 只支持 .yml / .yaml，当前值: %q", value)
+		}
+		s.configFile = value
 		s.sources["config_file"] = "ci"
 	} else {
+		s.configFile = findDefaultConfigFile()
 		s.sources["config_file"] = "默认值"
 	}
-	cfgFile, err := loadConfigFile(s.configFile, s.sources["config_file"] == "ci")
+	cfgFile, err := loadConfigFile(s.configFile)
 	if err != nil {
 		return settings{}, err
 	}
@@ -224,7 +252,11 @@ func readSettings() (settings, error) {
 // printSettings 在开始执行前打印解析后的输入参数，便于排查流水线配置。
 func printSettings(w io.Writer, s settings) {
 	_, _ = fmt.Fprintln(w, "输入参数:")
-	_, _ = fmt.Fprintf(w, "  config_file=%s（配置文件，%s）\n", s.configFile, s.sources["config_file"])
+	configPath := s.configFile
+	if configPath == "" {
+		configPath = "(未找到)"
+	}
+	_, _ = fmt.Fprintf(w, "  config_file=%s（配置文件，%s）\n", configPath, s.sources["config_file"])
 	_, _ = fmt.Fprintf(w, "  mode=%s（发布目标，%s）\n", s.mode, s.sources["mode"])
 	_, _ = fmt.Fprintf(w, "  version=%s（版本号，%s）\n", s.version, s.sources["version"])
 	_, _ = fmt.Fprintf(w, "  previous_tag=%s（上一个版本，%s）\n", s.previousTag, s.sources["previous_tag"])

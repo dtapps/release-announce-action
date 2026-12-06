@@ -89,19 +89,19 @@ steps:
 
 ## Inputs
 
-| Input           | Type   | Default                        | Description                                                                                         |
-|-----------------|--------|--------------------------------|-----------------------------------------------------------------------------------------------------|
-| `mode`          | string | none, required                 | Publishing target: `issue` / `discussions`                                                          |
-| `token`         | string | `${{ github.token }}`          | GitHub Token; requires `issues: write` or `discussions: write` depending on the mode                |
-| `version`       | string | none, required                 | Version being released; usually the `version` output of release-changelog                           |
-| `previous_tag`  | string | empty                          | Previous tag to compare against; usually the `previous_tag` output of release-changelog             |
-| `body_file`     | string | `release_body.md`              | Announcement body file; usually the `body_file` output of release-changelog                         |
-| `title`         | string | `[发版公告] {{VERSION}}`       | Title template that determines uniqueness; the same title is treated as the same announcement       |
-| `labels`        | string | `发版公告`                     | Labels applied when creating an `issue` announcement, comma-separated; ignored by GitHub if missing |
-| `category`      | string | `General`                      | Discussion category name for `discussions` mode                                                     |
-| `category_id`   | string | empty                          | Category node id for `discussions` mode; when set, used directly to skip the category lookup        |
-| `skip_versions` | string | empty                          | Comma-separated regexes for versions to skip; a match skips the announcement (exits successfully)   |
-| `config_file`   | string | `.github/release-announce.yml` | Path to the YAML config file; ignored when the default path does not exist                          |
+| Input           | Type   | Default                                                                    | Description                                                                                         |
+|-----------------|--------|----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
+| `mode`          | string | none, required                                                             | Publishing target: `issue` / `discussions`                                                          |
+| `token`         | string | `${{ github.token }}`                                                      | GitHub Token; requires `issues: write` or `discussions: write` depending on the mode                |
+| `version`       | string | none, required                                                             | Version being released; usually the `version` output of release-changelog                           |
+| `previous_tag`  | string | empty                                                                      | Previous tag to compare against; usually the `previous_tag` output of release-changelog             |
+| `body_file`     | string | `release_body.md`                                                          | Announcement body file; usually the `body_file` output of release-changelog                         |
+| `title`         | string | `[发版公告] {{VERSION}}`                                                   | Title template that determines uniqueness; the same title is treated as the same announcement       |
+| `labels`        | string | `发版公告`                                                                 | Labels applied when creating an `issue` announcement, comma-separated; ignored by GitHub if missing |
+| `category`      | string | `General`                                                                  | Discussion category name for `discussions` mode                                                     |
+| `category_id`   | string | empty                                                                      | Category node id for `discussions` mode; when set, used directly to skip the category lookup        |
+| `skip_versions` | string | empty                                                                      | Comma-separated regexes for versions to skip; a match skips the announcement (exits successfully)   |
+| `config_file`   | string | tries `.github/release-announce.yml`, then `.github/release-announce.yaml` | Path to the YAML config file, `.yml` / `.yaml` only; ignored when the file does not exist           |
 
 ### Placeholders
 
@@ -117,7 +117,7 @@ The `title` template supports the following placeholders:
 
 ## Configuration File
 
-By default, `.github/release-announce.yml` at the repository root is read. You can specify another path with `config_file`:
+When `config_file` is not set, `.github/release-announce.yml` and then `.github/release-announce.yaml` at the repository root are tried in order. You can also specify another path with `config_file` (`.yml` / `.yaml` only):
 
 ```yaml
 body_file: release_body.md
@@ -139,7 +139,7 @@ discussions:
   # category_id: DIC_kwDOxxxx
 ```
 
-Precedence: `with` inputs > mode-specific configuration > global configuration > built-in defaults. An explicitly specified config file that does not exist causes an error; a missing default path is ignored. Unknown fields cause an error.
+Precedence: `with` inputs > mode-specific configuration > global configuration > built-in defaults. The config file is optional: a missing file (default candidates or an explicit path) is ignored without an error; unknown fields cause an error.
 
 ## Uniqueness and Idempotency
 

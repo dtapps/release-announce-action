@@ -38,7 +38,7 @@ inputs:
     description: '版本跳过规则，逗号分隔的正则；版本命中任一则跳过公告（正常退出不报错），如 nightly'
     required: false
   config_file:
-    description: 'YAML 配置文件路径；默认 .github/release-announce.yml，默认路径不存在时静默跳过，显式指定但不存在时失败'
+    description: 'YAML 配置文件路径，只支持 .yml / .yaml；不传时依次尝试 .github/release-announce.yml、.github/release-announce.yaml；文件不存在时忽略（配置文件非必需）'
     required: false
 
 outputs:
