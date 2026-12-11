@@ -120,50 +120,12 @@ permissions:
 | `action` | `created`、`updated` 或 `skipped`（版本命中 `skip_versions` 时跳过） |
 | `url`    | 本次创建或更新的公告地址                                             |
 
-## 配置示例
+## 示例
 
-### 发布到 Issue
+按模式划分的完整 Workflow 示例见 `examples/` 目录：
 
-```yaml
-- name: 生成发版公告正文
-  id: changelog
-  uses: dtapps/release-changelog-action@v1
-  with:
-    mode: issue
-    version: ${{ github.ref_name }}
-    out_file: announcement_body.md
-
-- name: 发布发版公告
-  id: announce
-  uses: dtapps/release-announce-action@main
-  with:
-    mode: issue
-    version: ${{ steps.changelog.outputs.version }}
-    previous_tag: ${{ steps.changelog.outputs.previous_tag }}
-    body_file: ${{ steps.changelog.outputs.body_file }}
-```
-
-### 发布到 Discussions
-
-```yaml
-- name: 生成发版公告正文
-  id: changelog
-  uses: dtapps/release-changelog-action@v1
-  with:
-    mode: discussions
-    version: ${{ github.ref_name }}
-    out_file: announcement_body.md
-
-- name: 发布发版公告
-  id: announce
-  uses: dtapps/release-announce-action@main
-  with:
-    mode: discussions
-    version: ${{ steps.changelog.outputs.version }}
-    previous_tag: ${{ steps.changelog.outputs.previous_tag }}
-    body_file: ${{ steps.changelog.outputs.body_file }}
-    category: General
-```
+- `examples/issue.md`：`mode: issue` 发布到 Issue，含自定义标题标签、skip_versions、配置文件、输出变量用法。
+- `examples/discussions.md`：`mode: discussions` 发布到 Discussions，含 category_id、自定义 Token、skip_versions、配置文件用法。
 
 ## 排障
 
