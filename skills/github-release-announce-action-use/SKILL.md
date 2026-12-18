@@ -69,6 +69,7 @@ permissions:
 |-----------------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | `mode`          | 必填                                                                      | `issue` / `discussions`                                                        |
 | `token`         | `${{ github.token }}`                                                     | 具有 Issue 或 Discussions 写权限的 Token                                       |
+| `cli_version`   | `latest`                                                                  | 要执行的 CLI 版本（Release tag，如 `v1.2.3`），`latest` 为最新正式版           |
 | `version`       | 必填                                                                      | 本次发布版本号，通常取 release-changelog 的 `version` 输出                     |
 | `previous_tag`  | 空                                                                        | 上一个对比 tag，通常取 `previous_tag` 输出                                     |
 | `body_file`     | `release_body.md`                                                         | 公告正文文件，通常取 `body_file` 输出                                          |

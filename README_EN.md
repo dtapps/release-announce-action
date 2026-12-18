@@ -4,7 +4,7 @@
 
 A GitHub Action that publishes release notes to GitHub Issues or Discussions. Uniqueness is determined by title: an announcement with the same title is updated in place, and a new one is created only when none exists, so re-runs never produce duplicates.
 
-The body directly reuses the output of the `issue` / `discussions` modes of [release-changelog-action](https://github.com/dtapps/release-changelog-action); this Action does not regenerate the content. It is statically compiled in Go, resulting in a small image.
+The body directly reuses the output of the `issue` / `discussions` modes of [release-changelog-action](https://github.com/dtapps/release-changelog-action); this Action does not regenerate the content. No build required: the composite Action downloads the static binary for the runner platform (linux / darwin / windows) from the matching Release archive.
 
 ## Features
 
@@ -93,6 +93,7 @@ steps:
 |-----------------|--------|----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
 | `mode`          | string | none, required                                                             | Publishing target: `issue` / `discussions`                                                          |
 | `token`         | string | `${{ github.token }}`                                                      | GitHub Token; requires `issues: write` or `discussions: write` depending on the mode                |
+| `cli_version`   | string | `latest`                                                                   | CLI version to run, a Release tag such as `v1.2.3`; `latest` means the latest stable release        |
 | `version`       | string | none, required                                                             | Version being released; usually the `version` output of release-changelog                           |
 | `previous_tag`  | string | empty                                                                      | Previous tag to compare against; usually the `previous_tag` output of release-changelog             |
 | `body_file`     | string | `release_body.md`                                                          | Announcement body file; usually the `body_file` output of release-changelog                         |
