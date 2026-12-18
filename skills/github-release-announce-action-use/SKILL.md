@@ -107,7 +107,7 @@ permissions:
 
 ```yaml
 - name: 发布发版公告
-  uses: dtapps/release-announce-action@v1
+  uses: dtapps/release-announce-action@main
   with:
     mode: issue
     version: ${{ steps.changelog.outputs.version }}

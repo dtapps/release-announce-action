@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: 生成发版公告正文
         id: changelog
-        uses: dtapps/release-changelog-action@v1
+        uses: dtapps/release-changelog-action@main
         with:
           mode: discussions
           version: ${{ github.ref_name }}
@@ -30,7 +30,7 @@ jobs:
 
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: discussions
           version: ${{ steps.changelog.outputs.version }}
@@ -46,7 +46,7 @@ jobs:
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: discussions
           version: ${{ steps.changelog.outputs.version }}
@@ -63,7 +63,7 @@ jobs:
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: discussions
           token: ${{ secrets.ANNOUNCE_TOKEN }}
@@ -79,7 +79,7 @@ Token 走 Secret 传入，不要写进 YAML 或日志。
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: discussions
           version: ${{ steps.changelog.outputs.version }}
@@ -95,7 +95,7 @@ Token 走 Secret 传入，不要写进 YAML 或日志。
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: discussions
           version: ${{ steps.changelog.outputs.version }}

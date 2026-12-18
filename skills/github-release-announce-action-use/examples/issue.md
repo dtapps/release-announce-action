@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: 生成发版公告正文
         id: changelog
-        uses: dtapps/release-changelog-action@v1
+        uses: dtapps/release-changelog-action@main
         with:
           mode: issue
           version: ${{ github.ref_name }}
@@ -28,7 +28,7 @@ jobs:
 
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: issue
           version: ${{ steps.changelog.outputs.version }}
@@ -41,7 +41,7 @@ jobs:
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: issue
           version: ${{ steps.changelog.outputs.version }}
@@ -59,7 +59,7 @@ jobs:
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: issue
           version: ${{ steps.changelog.outputs.version }}
@@ -76,7 +76,7 @@ jobs:
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: issue
           version: ${{ steps.changelog.outputs.version }}
@@ -102,7 +102,7 @@ issue:
 ```yaml
       - name: 发布发版公告
         id: announce
-        uses: dtapps/release-announce-action@v1
+        uses: dtapps/release-announce-action@main
         with:
           mode: issue
           version: ${{ steps.changelog.outputs.version }}

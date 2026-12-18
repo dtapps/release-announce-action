@@ -42,7 +42,7 @@ steps:
 
   - name: Generate announcement body
     id: changelog
-    uses: dtapps/release-changelog-action@v1
+    uses: dtapps/release-changelog-action@main
     with:
       mode: issue
       version: ${{ github.ref_name }}
@@ -68,7 +68,7 @@ permissions:
 steps:
   - name: Generate announcement body
     id: changelog
-    uses: dtapps/release-changelog-action@v1
+    uses: dtapps/release-changelog-action@main
     with:
       mode: discussions
       version: ${{ github.ref_name }}
@@ -156,7 +156,7 @@ Precedence: `with` inputs > mode-specific configuration > global configuration >
 
 ```yaml
 - name: Publish announcement
-  uses: dtapps/release-announce-action@v1
+  uses: dtapps/release-announce-action@main
   with:
     mode: issue
     version: ${{ steps.changelog.outputs.version }}
