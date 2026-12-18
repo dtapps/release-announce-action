@@ -4,7 +4,7 @@
 
 把发布内容发布到 GitHub Issue 或 Discussions 的 GitHub Action：按标题判断唯一性，同标题公告已存在就更新正文，不存在才创建，重跑不会刷出重复公告。
 
-正文直接复用 [release-changelog-action](https://github.com/dtapps/release-changelog-action) 的 `issue` / `discussions` 模式输出，本 Action 不重复生成内容；Go 静态编译，镜像体积小。
+正文直接复用 [release-changelog-action](https://github.com/dtapps/release-changelog-action) 的 `issue` / `discussions` 模式输出，本 Action 不重复生成内容；免构建，Composite Action 运行时按平台（linux / darwin / windows）自动下载对应 Release 归档里的静态二进制。
 
 ## 功能特性
 
@@ -93,6 +93,7 @@ steps:
 |-----------------|--------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | `mode`          | string | 无，必填                                                                  | 发布目标：`issue` / `discussions`                                              |
 | `token`         | string | `${{ github.token }}`                                                     | GitHub Token；按模式需要 `issues: write` 或 `discussions: write`               |
+| `cli_version`   | string | `latest`                                                                  | 要执行的 CLI 版本，填 Release tag（如 `v1.2.3`）；`latest` 表示最新正式版      |
 | `version`       | string | 无，必填                                                                  | 本次发布版本号；通常取 release-changelog 的 `version` 输出                     |
 | `previous_tag`  | string | 空                                                                        | 上一个对比 tag；通常取 release-changelog 的 `previous_tag` 输出                |
 | `body_file`     | string | `release_body.md`                                                         | 公告正文文件；通常取 release-changelog 的 `body_file` 输出                     |

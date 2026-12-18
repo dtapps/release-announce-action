@@ -13,6 +13,10 @@ inputs:
     description: 'GitHub Token；issue 模式需要 issues: write，discussions 模式需要 discussions: write'
     required: false
     default: ${{ github.token }}
+  cli_version:
+    description: '要执行的 CLI 版本，填 Release tag（如 v1.2.3）；latest 表示最新正式版'
+    required: false
+    default: 'latest'
   version:
     description: '本次发布版本号，用于渲染标题模板；通常取 release-changelog 的 version 输出'
     required: true
@@ -44,11 +48,40 @@ inputs:
 outputs:
   number:
     description: '本次创建或更新的 Issue / Discussion 编号'
+    value: ${{ steps.announce.outputs.number }}
   action:
     description: '本次动作：created、updated 或 skipped（版本命中 skip_versions 时跳过）'
+    value: ${{ steps.announce.outputs.action }}
   url:
     description: '本次创建或更新的公告地址'
+    value: ${{ steps.announce.outputs.url }}
 
 runs:
-  using: 'docker'
-  image: 'Dockerfile'
+  using: 'composite'
+  steps:
+    # 下载当前平台对应的 Release 附件（归档里的静态二进制），不解压到仓库目录。
+    - name: 下载 CLI
+      shell: bash
+      env:
+        CLI_VERSION: ${{ inputs.cli_version }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "${{ github.action_path }}/scripts/action/download.sh"
+    # Composite Action 不会自动注入 INPUT_*，这里按 Docker Action 的规则显式映射，
+    # 保证配置文件与 with 参数的优先级逻辑完全一致。
+    # 步骤 id 用于把 CLI 写入 GITHUB_OUTPUT 的结果映射成 Action 的 outputs。
+    - name: 发布发版公告
+      id: announce
+      shell: bash
+      env:
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        INPUT_BODY_FILE: ${{ inputs.body_file }}
+        INPUT_TITLE: ${{ inputs.title }}
+        INPUT_LABELS: ${{ inputs.labels }}
+        INPUT_CATEGORY: ${{ inputs.category }}
+        INPUT_CATEGORY_ID: ${{ inputs.category_id }}
+        INPUT_SKIP_VERSIONS: ${{ inputs.skip_versions }}
+        INPUT_CONFIG_FILE: ${{ inputs.config_file }}
+      run: bash "${{ github.action_path }}/scripts/action/run.sh"
