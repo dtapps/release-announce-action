@@ -42,7 +42,7 @@ steps:
 
   - name: 生成发版公告正文
     id: changelog
-    uses: dtapps/release-changelog-action@v1
+    uses: dtapps/release-changelog-action@main
     with:
       mode: issue
       version: ${{ github.ref_name }}
@@ -68,7 +68,7 @@ permissions:
 steps:
   - name: 生成发版公告正文
     id: changelog
-    uses: dtapps/release-changelog-action@v1
+    uses: dtapps/release-changelog-action@main
     with:
       mode: discussions
       version: ${{ github.ref_name }}
@@ -156,7 +156,7 @@ discussions:
 
 ```yaml
 - name: 发布发版公告
-  uses: dtapps/release-announce-action@v1
+  uses: dtapps/release-announce-action@main
   with:
     mode: issue
     version: ${{ steps.changelog.outputs.version }}
