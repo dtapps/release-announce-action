@@ -2,6 +2,8 @@
 
 `mode: issue` 把发布公告发布到仓库 Issue。按标题幂等：标题相同即更新已有 Issue，否则新建。
 
+按保留天数关闭过期的 Issue 公告（`mode: close_issue`）见 [close.md](close.md)。
+
 ## 最小示例
 
 ```yaml

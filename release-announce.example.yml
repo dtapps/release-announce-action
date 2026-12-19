@@ -1,11 +1,12 @@
 # release-announce 配置文件完整示例
 # 通过 with 的 config_file 指定路径（只支持 .yml / .yaml）；不传时依次尝试 .github/release-announce.yml、.github/release-announce.yaml，都不存在则忽略
-# 优先级：with 参数 > 对应 mode 细分配置 > 全局配置 > 内置默认值
-# 顶层键为全局配置（对 issue / discussions 都生效）
+# 优先级：with 参数 > 配置文件当前模式段（issue / discussions / close_* / delete_*）> 全局配置 > 内置默认值
+# 顶层键为全局配置（对所有模式生效）；mode 只能通过 with 参数传入，写在这里会报未知字段
+# 模式段只能写该模式用到的键，写别的键会报错，避免被静默忽略
 
 # ---- 全局配置 ----
 body_file: release_body.md # 公告正文文件；通常取 release-changelog 的 body_file 输出
-title: '[发版公告] {{VERSION}}' # 标题模板，决定唯一性；同标题视为同一条公告
+title: '[发版公告] {{VERSION}}' # 标题模板，决定唯一性；清理模式按它识别公告
 labels: # issue 模式创建公告时携带的标签
   - 发版公告
 category: General # discussions 模式使用的讨论分类名
@@ -15,11 +16,29 @@ category: General # discussions 模式使用的讨论分类名
 # 常见用法：nightly 每天一个 tag，不发布公告，避免 Issue / Discussions 被刷成日报
 skip_versions: nightly
 
-# ---- issue 模式细分 ----
+# 清理模式的保留天数：创建时间超过它的 open 公告会被关闭或删除，0 表示全部处理
+days: 30
+
+# ---- issue 模式细分（发布公告到 Issue）----
 issue:
   labels:
     - 发版公告
 
-# ---- discussions 模式细分 ----
+# ---- discussions 模式细分（发布公告到 Discussions）----
 discussions:
   category: General
+
+# ---- 清理模式细分：关闭过期公告 ----
+# 只支持 title 和 days；title 需与发布公告时一致，Action 按它识别哪些 Issue / Discussion 是发版公告
+close_issue:
+  days: 30
+
+close_discussions:
+  days: 30
+
+# ---- 清理模式细分：删除过期公告（不可恢复）----
+delete_issue:
+  days: 30
+
+delete_discussions:
+  days: 30

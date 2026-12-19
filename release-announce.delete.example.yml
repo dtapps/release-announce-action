@@ -1,0 +1,14 @@
+# 删除过期公告配置示例（mode: delete_issue / delete_discussions 时生效）
+# 删除不可恢复：被删除的公告及其评论无法找回，第一次使用时建议先用较大的 days 确认范围
+# 这一步只需要 mode 和 days，不需要 version 和 body_file
+# 顶层键为全局配置；delete_issue / delete_discussions 细分只在对应模式下生效，优先于全局配置
+# 删除段只支持 title 和 days，写别的键会报错
+
+title: '[发版公告] {{VERSION}}' # 标题模板，需与发布公告时一致；按它识别哪些 Issue / Discussion 是发版公告
+days: 30 # 保留天数：创建时间超过它的 open 公告会被删除，0 表示全部删除
+
+delete_issue: # 删除过期的公告 Issue
+  days: 30
+
+delete_discussions: # 删除过期的公告讨论
+  days: 30

@@ -54,6 +54,34 @@ mutation ($id: ID!, $title: String!, $body: String!) {
     discussion { number url }
   }
 }`
+
+	// openDiscussionsQuery 分页列出仓库 open 状态的讨论；createdAt 用来判定是否过期，
+	// closed 用来兜底跳过已关闭的讨论。清理过期公告时用。
+	openDiscussionsQuery = `
+query ($owner: String!, $repo: String!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    discussions(first: 100, after: $cursor, states: OPEN) {
+      nodes { id number title createdAt closed }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`
+
+	// closeDiscussionMutation 关闭讨论。
+	closeDiscussionMutation = `
+mutation ($id: ID!) {
+  closeDiscussion(input: {discussionId: $id}) {
+    discussion { number url }
+  }
+}`
+
+	// deleteDiscussionMutation 删除讨论及其全部回复；删除只能走 GraphQL。
+	deleteDiscussionMutation = `
+mutation ($id: ID!) {
+  deleteDiscussion(input: {discussionId: $id}) {
+    clientMutationId
+  }
+}`
 )
 
 // discussion 是 GraphQL 返回的讨论基本信息。
@@ -106,6 +134,108 @@ type updateDiscussionData struct {
 	UpdateDiscussion struct {
 		Discussion discussion `json:"discussion"`
 	} `json:"updateDiscussion"`
+}
+
+// openDiscussion 是 GraphQL 返回的 open 讨论信息，清理过期公告时用。
+type openDiscussion struct {
+	ID        string `json:"id"`
+	Number    int    `json:"number"`
+	Title     string `json:"title"`
+	CreatedAt string `json:"createdAt"`
+	Closed    bool   `json:"closed"`
+}
+
+type openDiscussionsData struct {
+	Repository struct {
+		Discussions struct {
+			Nodes    []openDiscussion `json:"nodes"`
+			PageInfo struct {
+				HasNextPage bool   `json:"hasNextPage"`
+				EndCursor   string `json:"endCursor"`
+			} `json:"pageInfo"`
+		} `json:"discussions"`
+	} `json:"repository"`
+}
+
+type closeDiscussionData struct {
+	CloseDiscussion struct {
+		Discussion discussion `json:"discussion"`
+	} `json:"closeDiscussion"`
+}
+
+// cleanupDiscussions 关闭或删除创建时间超过保留天数的 open 公告讨论（按 Mode 选择动作）：只处理标题与
+// 标题模板匹配的讨论，其它讨论不会被处理。识别与过期规则见 expiredAnnouncements。
+func cleanupDiscussions(ctx context.Context, opts Options, out io.Writer) ([]int, error) {
+	nodes, err := listOpenDiscussions(ctx, opts.GraphQL, opts.Owner, opts.Repo)
+	if err != nil {
+		return nil, fmt.Errorf("获取 Discussions 列表失败: %w", err)
+	}
+	items := make([]announcement, 0, len(nodes))
+	for _, node := range nodes {
+		item := announcement{id: node.ID, number: node.Number, title: node.Title, createdRaw: node.CreatedAt}
+		item.created, _ = parseCreatedAt(node.CreatedAt)
+		items = append(items, item)
+	}
+	expired := expiredAnnouncements(items, opts, out)
+	if len(expired) == 0 {
+		return nil, nil
+	}
+	verb, act := discussionCleanupAction(ctx, opts)
+	return cleanupExpired(out, "公告讨论", verb, expired, act)
+}
+
+// discussionCleanupAction 按运行模式返回对过期公告讨论的动作：close_discussions 关闭，delete_discussions 删除。
+func discussionCleanupAction(ctx context.Context, opts Options) (string, func(announcement) error) {
+	if IsDeleteMode(opts.Mode) {
+		return verbDelete, func(item announcement) error {
+			return deleteDiscussion(ctx, opts.GraphQL, item.id)
+		}
+	}
+	return verbClose, func(item announcement) error {
+		return closeDiscussion(ctx, opts.GraphQL, item.id)
+	}
+}
+
+// listOpenDiscussions 分页列出仓库 open 状态的讨论，按编号升序返回。
+func listOpenDiscussions(ctx context.Context, gql *GraphQLClient, owner, repo string) ([]openDiscussion, error) {
+	var all []openDiscussion
+	cursor := ""
+	for {
+		variables := map[string]any{"owner": owner, "repo": repo}
+		if cursor != "" {
+			variables["cursor"] = cursor
+		}
+		var data openDiscussionsData
+		if err := gql.Do(ctx, openDiscussionsQuery, variables, &data); err != nil {
+			return nil, fmt.Errorf("查询 Discussions 失败: %w", err)
+		}
+		page := data.Repository.Discussions
+		for _, item := range page.Nodes {
+			// 查询已按 states: OPEN 过滤，这里再兜底跳过已关闭的讨论。
+			if !item.Closed {
+				all = append(all, item)
+			}
+		}
+		if !page.PageInfo.HasNextPage || page.PageInfo.EndCursor == "" {
+			break
+		}
+		cursor = page.PageInfo.EndCursor
+	}
+	sort.Slice(all, func(i, j int) bool {
+		return all[i].Number < all[j].Number
+	})
+	return all, nil
+}
+
+// closeDiscussion 关闭指定讨论。
+func closeDiscussion(ctx context.Context, gql *GraphQLClient, id string) error {
+	var data closeDiscussionData
+	return gql.Do(ctx, closeDiscussionMutation, map[string]any{"id": id}, &data)
+}
+
+// deleteDiscussion 删除指定讨论及其全部回复。
+func deleteDiscussion(ctx context.Context, gql *GraphQLClient, id string) error {
+	return gql.Do(ctx, deleteDiscussionMutation, map[string]any{"id": id}, nil)
 }
 
 // upsertDiscussion 按标题查找公告讨论：命中就全部更新，未命中才创建。

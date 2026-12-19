@@ -4,6 +4,8 @@
 
 前置条件：仓库 Settings → General 已开启 Discussions。
 
+按保留天数关闭过期的公告讨论（`mode: close_discussions`）见 [close.md](close.md)。
+
 ## 最小示例
 
 ```yaml

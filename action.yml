@@ -1,5 +1,5 @@
 name: 'Release Announce'
-description: '把发布内容发布到 GitHub Issue 或 Discussions，按标题幂等创建或更新'
+description: '把发布内容发布到 GitHub Issue 或 Discussions，按标题幂等创建或更新；也可按保留天数关闭或删除过期公告'
 author: 'dtapps'
 branding:
   icon: 'volume-2'
@@ -15,10 +15,11 @@ inputs:
     required: false
     default: ${{ github.action_ref }}
   mode:
-    description: '发布目标：issue / discussions'
+    description: '运行模式：issue / discussions 发布公告；close_issue / close_discussions 关闭过期公告；delete_issue / delete_discussions 删除过期公告（不可恢复）'
     required: true
   token:
-    description: 'GitHub Token；issue 模式需要 issues: write，discussions 模式需要 discussions: write'
+    description: 'GitHub Token；Issue 类模式（issue / close_issue / delete_issue）需要 issues: write，Discussions 类模式（discussions /
+      close_discussions / delete_discussions）需要 discussions: write'
     required: false
     default: ${{ github.token }}
   cli_version:
@@ -26,8 +27,8 @@ inputs:
     required: false
     default: 'latest'
   version:
-    description: '本次发布版本号，用于渲染标题模板；通常取 release-changelog 的 version 输出'
-    required: true
+    description: '本次发布版本号，用于渲染标题模板；issue / discussions 模式必填，通常取 release-changelog 的 version 输出'
+    required: false
   previous_tag:
     description: '上一个对比 tag，用于渲染标题模板；通常取 release-changelog 的 previous_tag 输出'
     required: false
@@ -35,7 +36,7 @@ inputs:
     description: '公告正文文件；通常取 release-changelog 的 body_file 输出；默认 release_body.md'
     required: false
   title:
-    description: '标题模板，决定唯一性，支持 {{VERSION}} / {{PREVIOUS_TAG}} / {{REPOSLUG}}；默认 [发版公告] {{VERSION}}'
+    description: '标题模板，决定唯一性，支持 {{VERSION}} / {{PREVIOUS_TAG}} / {{REPOSLUG}}；清理模式按它识别公告；默认 [发版公告] {{VERSION}}'
     required: false
   labels:
     description: 'issue 模式创建公告时携带的标签，逗号分隔；默认 发版公告；标签不存在时由 GitHub 忽略'
@@ -49,20 +50,35 @@ inputs:
   skip_versions:
     description: '版本跳过规则，逗号分隔的正则；版本命中任一则跳过公告（正常退出不报错），如 nightly'
     required: false
+  days:
+    description: '清理模式（close_* / delete_*）的保留天数：创建时间超过它的 open 公告会被关闭或删除，0 表示全部处理；默认 30'
+    required: false
   config_file:
     description: 'YAML 配置文件路径，只支持 .yml / .yaml；不传时依次尝试 .github/release-announce.yml、.github/release-announce.yaml；文件不存在时忽略（配置文件非必需）'
     required: false
 
 outputs:
   number:
-    description: '本次创建或更新的 Issue / Discussion 编号'
+    description: 'issue / discussions 模式：本次创建或更新的 Issue / Discussion 编号'
     value: ${{ steps.announce.outputs.number }}
   action:
-    description: '本次动作：created、updated 或 skipped（版本命中 skip_versions 时跳过）'
+    description: 'issue / discussions 模式：本次动作 created、updated 或 skipped（版本命中 skip_versions 时跳过）'
     value: ${{ steps.announce.outputs.action }}
   url:
-    description: '本次创建或更新的公告地址'
+    description: 'issue / discussions 模式：本次创建或更新的公告地址'
     value: ${{ steps.announce.outputs.url }}
+  closed_count:
+    description: 'close_issue / close_discussions 模式：本次关闭的过期公告数量'
+    value: ${{ steps.announce.outputs.closed_count }}
+  closed_numbers:
+    description: 'close_issue / close_discussions 模式：关闭的公告编号，逗号分隔、升序'
+    value: ${{ steps.announce.outputs.closed_numbers }}
+  deleted_count:
+    description: 'delete_issue / delete_discussions 模式：本次删除的过期公告数量'
+    value: ${{ steps.announce.outputs.deleted_count }}
+  deleted_numbers:
+    description: 'delete_issue / delete_discussions 模式：删除的公告编号，逗号分隔、升序'
+    value: ${{ steps.announce.outputs.deleted_numbers }}
 
 runs:
   using: 'composite'
@@ -102,5 +118,6 @@ runs:
         INPUT_CATEGORY: ${{ inputs.category }}
         INPUT_CATEGORY_ID: ${{ inputs.category_id }}
         INPUT_SKIP_VERSIONS: ${{ inputs.skip_versions }}
+        INPUT_DAYS: ${{ inputs.days }}
         INPUT_CONFIG_FILE: ${{ inputs.config_file }}
       run: bash "$GITHUB_WORKSPACE/.github/actions/release-announce-action/scripts/action/run.sh"

@@ -17,16 +17,16 @@ import (
 // version 版本号，打包时通过 ldflags 注入（RawVersion）。
 var version = "dev"
 
-// main 启动公告发布任务，并在失败时输出错误并退出。
+// main 打印运行时间后启动公告任务（发布或清理过期公告），并在失败时输出错误并退出。
 func main() {
-	printTimeInfo(os.Stdout)
+	announce.PrintTimeInfo(os.Stdout)
 	if err := run(os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "错误: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-// run 读取并校验参数，交由 announce 包完成 Issue / Discussions 公告的创建或更新。
+// run 读取并校验参数，交由 announce 包完成 Issue / Discussions 公告的创建、更新或过期清理。
 func run(stdout, stderr io.Writer) error {
 	s, err := readSettings()
 	if err != nil {
@@ -59,6 +59,7 @@ func run(stdout, stderr io.Writer) error {
 		Category:      s.category,
 		CategoryID:    s.categoryID,
 		SkipPatterns:  s.skipVerPat,
+		Days:          s.days,
 		Output:        stdout,
 	}, stdout)
 	if err != nil {
@@ -67,11 +68,31 @@ func run(stdout, stderr io.Writer) error {
 	if result.URL != "" {
 		_, _ = fmt.Fprintf(stdout, "公告地址: %s\n", result.URL)
 	}
+	if announce.IsCleanupMode(s.mode) {
+		return writeOutputs(cleanupOutputs(s.mode, result))
+	}
 	return writeOutputs(map[string]string{
 		"number": strconv.Itoa(result.Number),
 		"action": result.Action,
 		"url":    result.URL,
 	})
+}
+
+// cleanupOutputs 把清理结果转换成输出：关闭模式输出 closed_count / closed_numbers，
+// 删除模式输出 deleted_count / deleted_numbers。
+func cleanupOutputs(mode string, result announce.Result) map[string]string {
+	prefix, numbers := "closed", result.ClosedNumbers
+	if announce.IsDeleteMode(mode) {
+		prefix, numbers = "deleted", result.DeletedNumbers
+	}
+	items := make([]string, 0, len(numbers))
+	for _, number := range numbers {
+		items = append(items, strconv.Itoa(number))
+	}
+	return map[string]string{
+		prefix + "_count":   strconv.Itoa(len(numbers)),
+		prefix + "_numbers": strings.Join(items, ","),
+	}
 }
 
 // writeOutputs 把结果写入 GITHUB_OUTPUT 供后续步骤读取；本地运行未设置时跳过。
@@ -104,25 +125,4 @@ func writeOutputs(outputs map[string]string) error {
 		return fmt.Errorf("关闭 GITHUB_OUTPUT 失败: %w", err)
 	}
 	return nil
-}
-
-// localLocation 优先使用 TZ，其次使用系统本地时区，均不可用时回退 UTC。
-func localLocation() *time.Location {
-	if name := strings.TrimSpace(os.Getenv("TZ")); name != "" {
-		if location, err := time.LoadLocation(strings.TrimPrefix(name, ":")); err == nil {
-			return location
-		}
-		return time.UTC
-	}
-	if time.Local != nil {
-		return time.Local
-	}
-	return time.UTC
-}
-
-// printTimeInfo 打印当前时间和时区。
-func printTimeInfo(w io.Writer) {
-	location := localLocation()
-	now := time.Now().In(location)
-	_, _ = fmt.Fprintf(w, "当前时间: %s，时区: %s (%s)\n", now.Format(time.DateTime), location, now.Format("Z07:00"))
 }

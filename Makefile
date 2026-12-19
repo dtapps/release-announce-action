@@ -103,7 +103,7 @@ format: fetch-scripts format-go format-yaml format-json format-json5 format-sql 
 LINT_ENV = CGO_ENABLED=0
 
 # 定义 Lint 过程中需要激活的 Go Build Tags
-LINT_TAGS = goolm,stdjson,purego
+LINT_TAGS = purego
 
 # Lint 扫描的目标平台，默认当前平台；CI 通过 LINT_PLATFORMS=... 覆盖为全平台
 LINT_PLATFORMS ?= $(shell go env GOOS)/$(shell go env GOARCH)

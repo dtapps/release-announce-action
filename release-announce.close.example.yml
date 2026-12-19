@@ -1,0 +1,13 @@
+# 清理过期公告配置示例（mode: close_issue / close_discussions 时生效）
+# 这一步只需要 mode 和 days，不需要 version 和 body_file
+# 顶层键为全局配置；close_issue / close_discussions 细分只在对应模式下生效，优先于全局配置
+# 清理段只支持 title 和 days，写别的键会报错
+
+title: '[发版公告] {{VERSION}}' # 标题模板，需与发布公告时一致；按它识别哪些 Issue / Discussion 是发版公告
+days: 30 # 保留天数：创建时间超过它的 open 公告会被关闭，0 表示全部关闭
+
+close_issue: # 关闭过期的公告 Issue
+  days: 30
+
+close_discussions: # 关闭过期的公告讨论
+  days: 30
