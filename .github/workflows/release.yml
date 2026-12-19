@@ -23,12 +23,13 @@ env:
   IMAGE_NAME: ghcr.io/dtapps/release-announce-action
   IMAGE_TITLE: release-announce-action
   RELEASE_TITLE: Release Announce
-  SKILL_DIR: skills/github-release-announce-action-use
   ASSET_DIR: '' # 需要把某个目录打成 Release 附件时填目录，留空表示不发布附件
   ASSET_NAME: '' # 附件名前缀，最终文件名为 ${ASSET_NAME}${version_pkg}.tar.gz
+  # 每个 Skill 在每个平台的发布失败重试次数上限，publish-*.sh 内部同样钳到 10 以内
+  PUBLISH_MAX_RETRIES: '10'
 
 jobs:
-  # 解析 → 校验 → 建 Tag；下游一律消费这里的 outputs，不再各自重复解析。
+  # 解析 → 校验 → 建 Tag → 算出要发布的 Skill；下游一律消费这里的 outputs，不再各自重复解析。
   version-gate:
     name: 校验发布版本
     runs-on: ubuntu-26.04
@@ -40,6 +41,7 @@ jobs:
       channel: ${{ steps.version.outputs.channel }}
       version_base: ${{ steps.version.outputs.version_base }}
       version_pkg: ${{ steps.version.outputs.version_pkg }}
+      changed_skills: ${{ steps.changed.outputs.changed_skills }}
     env:
       TAG_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
@@ -74,6 +76,15 @@ jobs:
           gh api "repos/$REPO/git/refs" \
             -f ref="refs/tags/$TAG" \
             -f sha="$GITHUB_SHA"
+      # 只把自上一个 Tag 以来有变更的 Skill 交给下游平台发布，清单为空时下游 job 直接跳过。
+      # 必须在任何 sync-skill-version.sh 改写 SKILL.md 之前计算。
+      - name: 计算需要发布的 Skill
+        id: changed
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          changed_skills="$(bash scripts/ci/changed-skills.sh --tag "$TAG" --space)"
+          echo "changed_skills=$changed_skills" >> "$GITHUB_OUTPUT"
 
   build:
     name: 构建 ${{ matrix.goarch }} 发布镜像
@@ -361,8 +372,8 @@ jobs:
       env:
         GIT_SHIM_SAFE_DIRECTORY: 'true'
     needs: [version-gate, release, publish-config]
-    if: needs['publish-config'].outputs.skillhub == 'true'
-    continue-on-error: true
+    # 没有变更的 Skill 不发布
+    if: needs['publish-config'].outputs.skillhub == 'true' && needs['version-gate'].outputs.changed_skills != ''
     permissions:
       contents: read
     env:
@@ -370,6 +381,7 @@ jobs:
       VERSION: ${{ needs['version-gate'].outputs.version }}
       VERSION_TYPE: ${{ needs['version-gate'].outputs.version_type }}
       CHANNEL: ${{ needs['version-gate'].outputs.channel }}
+      CHANGED_SKILLS: ${{ needs['version-gate'].outputs.changed_skills }}
       SKILLHUB_HOST: https://api.skillhub.cn
     steps:
       - name: 检出代码
@@ -378,49 +390,27 @@ jobs:
           ref: ${{ needs['version-gate'].outputs.tag }}
       # version 是去掉 v 前缀的包版本号，直接写入 SKILL.md。
       - name: 同步 Skill 版本
-        id: skill
-        run: |
-          bash scripts/ci/sync-skill-version.sh "$VERSION" "$SKILL_DIR"
-          frontmatter=$(sed -n '2,/^---$/p' "$SKILL_DIR/SKILL.md")
-          strip_quotes() { sed -e "s/^['\"]//" -e "s/['\"]\$//"; }
-          slug=$(printf '%s\n' "$frontmatter" | sed -n 's/^slug:[[:space:]]*//p' | strip_quotes)
-          display_name=$(printf '%s\n' "$frontmatter" | sed -n 's/^displayName:[[:space:]]*//p' | strip_quotes)
-          [ -n "$slug" ] || { echo "SKILL.md 缺少 slug 字段" >&2; exit 1; }
-          [ -n "$display_name" ] || { echo "SKILL.md 缺少 displayName 字段" >&2; exit 1; }
-          {
-            echo "slug=$slug"
-            echo "display_name=$display_name"
-            echo "version=$VERSION"
-          } >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci/sync-skill-version.sh "$VERSION" $CHANGED_SKILLS
       # 容器作业的 HOME 是 /github/home，而镜像构建时（HOME=/root）skillhub 装在
       # /root/.skillhub + /root/.local/bin/skillhub，需要把目录链接到容器 HOME 才能找到 CLI。
       - name: 链接 SkillHub CLI
         run: |
           [ -d /root/.skillhub ] || { echo "镜像内未找到 /root/.skillhub" >&2; exit 1; }
           ln -sfn /root/.skillhub "$HOME/.skillhub"
-      - name: 验证 SkillHub CLI
-        run: skillhub --version
       - name: 登录 SkillHub
         env:
           SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
         run: |
           skillhub login --key "$SKILLHUB_TOKEN" --host "$SKILLHUB_HOST"
           skillhub auth whoami
-      - name: 预检 Skill
-        run: skillhub publish "$SKILL_DIR" --dry-run
+      # 逐个 Skill 预检后交给脚本发布：重试次数用尽仍失败则退出非 0，工作流随之失败。
       - name: 发布 Skill
         run: |
           set -eu
-          # 发布可能触发限流等临时失败，失败后等待一段时间再重试一次
-          retry_wait="${PUBLISH_RETRY_WAIT:-60}"
-          publish_one() {
-            skillhub publish "$SKILL_DIR" --changelog "发布 ${TAG}（${VERSION_TYPE} / ${CHANNEL}，version=${VERSION}）"
-          }
-          publish_one || {
-            echo "发布失败，等待 $retry_wait 秒后重试一次：$SKILL_DIR"
-            sleep "$retry_wait"
-            publish_one
-          }
+          for skill_dir in $CHANGED_SKILLS; do
+            skillhub publish "$skill_dir" --dry-run
+            bash scripts/ci/publish-skillhub.sh "$skill_dir" "$PUBLISH_MAX_RETRIES"
+          done
 
   clawhub:
     name: 发布 ClawHub
@@ -431,8 +421,8 @@ jobs:
       env:
         GIT_SHIM_SAFE_DIRECTORY: 'true'
     needs: [version-gate, release, publish-config]
-    if: needs['publish-config'].outputs.clawhub == 'true'
-    continue-on-error: true
+    # 没有变更的 Skill 不发布
+    if: needs['publish-config'].outputs.clawhub == 'true' && needs['version-gate'].outputs.changed_skills != ''
     permissions:
       contents: read
     env:
@@ -440,6 +430,7 @@ jobs:
       VERSION: ${{ needs['version-gate'].outputs.version }}
       VERSION_TYPE: ${{ needs['version-gate'].outputs.version_type }}
       CHANNEL: ${{ needs['version-gate'].outputs.channel }}
+      CHANGED_SKILLS: ${{ needs['version-gate'].outputs.changed_skills }}
       SKILL_TAGS: ${{ needs['version-gate'].outputs.channel == 'stable' && 'latest' || needs['version-gate'].outputs.channel
         }}
     steps:
@@ -448,62 +439,33 @@ jobs:
         with:
           ref: ${{ needs['version-gate'].outputs.tag }}
       - name: 同步 Skill 版本
-        id: skill
-        run: |
-          bash scripts/ci/sync-skill-version.sh "$VERSION" "$SKILL_DIR"
-          frontmatter=$(sed -n '2,/^---$/p' "$SKILL_DIR/SKILL.md")
-          strip_quotes() { sed -e "s/^['\"]//" -e "s/['\"]\$//"; }
-          slug=$(printf '%s\n' "$frontmatter" | sed -n 's/^slug:[[:space:]]*//p' | strip_quotes)
-          display_name=$(printf '%s\n' "$frontmatter" | sed -n 's/^displayName:[[:space:]]*//p' | strip_quotes)
-          [ -n "$slug" ] || { echo "SKILL.md 缺少 slug 字段" >&2; exit 1; }
-          [ -n "$display_name" ] || { echo "SKILL.md 缺少 displayName 字段" >&2; exit 1; }
-          {
-            echo "slug=$slug"
-            echo "display_name=$display_name"
-            echo "version=$VERSION"
-          } >> "$GITHUB_OUTPUT"
-      - name: 验证 ClawHub CLI
-        run: clawhub --help
+        run: bash scripts/ci/sync-skill-version.sh "$VERSION" $CHANGED_SKILLS
       - name: 登录 ClawHub
         env:
           CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
         run: |
           clawhub login --token "$CLAWHUB_TOKEN"
           clawhub whoami
-      - name: 预检 Skill
-        env:
-          SKILL_SLUG: ${{ steps.skill.outputs.slug }}
-          SKILL_NAME: ${{ steps.skill.outputs.display_name }}
-          SKILL_VERSION: ${{ steps.skill.outputs.version }}
-        run: |
-          clawhub skill publish "$SKILL_DIR" \
-            --slug "$SKILL_SLUG" \
-            --name "$SKILL_NAME" \
-            --version "$SKILL_VERSION" \
-            --tags "$SKILL_TAGS" \
-            --dry-run
+      # 逐个 Skill 预检后交给脚本发布：slug / displayName 取自各自的 SKILL.md frontmatter。
+      # 重试次数用尽仍失败则退出非 0，工作流随之失败。
       - name: 发布 Skill
-        env:
-          SKILL_SLUG: ${{ steps.skill.outputs.slug }}
-          SKILL_NAME: ${{ steps.skill.outputs.display_name }}
-          SKILL_VERSION: ${{ steps.skill.outputs.version }}
         run: |
           set -eu
-          # 发布可能触发限流等临时失败，失败后等待一段时间再重试一次
-          retry_wait="${PUBLISH_RETRY_WAIT:-60}"
-          publish_one() {
-            clawhub skill publish "$SKILL_DIR" \
-              --slug "$SKILL_SLUG" \
-              --name "$SKILL_NAME" \
-              --version "$SKILL_VERSION" \
+          strip_quotes() { sed -e "s/^['\"]//" -e "s/['\"]\$//"; }
+          for skill_dir in $CHANGED_SKILLS; do
+            frontmatter=$(sed -n '2,/^---$/p' "$skill_dir/SKILL.md")
+            slug=$(printf '%s\n' "$frontmatter" | sed -n 's/^slug:[[:space:]]*//p' | strip_quotes)
+            display_name=$(printf '%s\n' "$frontmatter" | sed -n 's/^displayName:[[:space:]]*//p' | strip_quotes)
+            [ -n "$slug" ] || { echo "$skill_dir/SKILL.md 缺少 slug 字段" >&2; exit 1; }
+            [ -n "$display_name" ] || { echo "$skill_dir/SKILL.md 缺少 displayName 字段" >&2; exit 1; }
+            clawhub skill publish "$skill_dir" \
+              --slug "$slug" \
+              --name "$display_name" \
+              --version "$VERSION" \
               --tags "$SKILL_TAGS" \
-              --changelog "发布 ${TAG}（${VERSION_TYPE} / ${CHANNEL}，version=${VERSION}）"
-          }
-          publish_one || {
-            echo "发布失败，等待 $retry_wait 秒后重试一次：$SKILL_DIR"
-            sleep "$retry_wait"
-            publish_one
-          }
+              --dry-run
+            bash scripts/ci/publish-clawhub.sh "$skill_dir" "$slug" "$display_name" "$PUBLISH_MAX_RETRIES"
+          done
 
   secure-skills:
     name: 发布 Secure Skills
@@ -514,8 +476,8 @@ jobs:
       env:
         GIT_SHIM_SAFE_DIRECTORY: 'true'
     needs: [version-gate, release, publish-config]
-    if: needs['publish-config'].outputs.secure_skills == 'true'
-    continue-on-error: true
+    # 没有变更的 Skill 不发布
+    if: needs['publish-config'].outputs.secure_skills == 'true' && needs['version-gate'].outputs.changed_skills != ''
     permissions:
       contents: read
     env:
@@ -523,6 +485,7 @@ jobs:
       VERSION: ${{ needs['version-gate'].outputs.version }}
       VERSION_TYPE: ${{ needs['version-gate'].outputs.version_type }}
       CHANNEL: ${{ needs['version-gate'].outputs.channel }}
+      CHANGED_SKILLS: ${{ needs['version-gate'].outputs.changed_skills }}
       SKILL_TAGS: ${{ needs['version-gate'].outputs.channel == 'stable' && 'latest' || needs['version-gate'].outputs.channel
         }}
     steps:
@@ -531,46 +494,24 @@ jobs:
         with:
           ref: ${{ needs['version-gate'].outputs.tag }}
       - name: 同步 Skill 版本
-        id: skill
-        run: |
-          bash scripts/ci/sync-skill-version.sh "$VERSION" "$SKILL_DIR"
-          frontmatter=$(sed -n '2,/^---$/p' "$SKILL_DIR/SKILL.md")
-          strip_quotes() { sed -e "s/^['\"]//" -e "s/['\"]\$//"; }
-          slug=$(printf '%s\n' "$frontmatter" | sed -n 's/^slug:[[:space:]]*//p' | strip_quotes)
-          display_name=$(printf '%s\n' "$frontmatter" | sed -n 's/^displayName:[[:space:]]*//p' | strip_quotes)
-          [ -n "$slug" ] || { echo "SKILL.md 缺少 slug 字段" >&2; exit 1; }
-          [ -n "$display_name" ] || { echo "SKILL.md 缺少 displayName 字段" >&2; exit 1; }
-          {
-            echo "slug=$slug"
-            echo "display_name=$display_name"
-            echo "version=$VERSION"
-          } >> "$GITHUB_OUTPUT"
-      - name: 验证 Secure Skills CLI
-        run: secure-skills --cli-version
+        run: bash scripts/ci/sync-skill-version.sh "$VERSION" $CHANGED_SKILLS
       - name: 登录 Secure Skills
         env:
           SECURE_SKILLS_TOKEN: ${{ secrets.SECURE_SKILLS_TOKEN }}
         run: |
           secure-skills login --token "$SECURE_SKILLS_TOKEN"
           secure-skills whoami
+      # 逐个 Skill 交给脚本发布：slug / displayName 取自各自的 SKILL.md frontmatter。
+      # 重试次数用尽仍失败则退出非 0，工作流随之失败。
       - name: 发布 Skill
-        env:
-          SKILL_SLUG: ${{ steps.skill.outputs.slug }}
-          SKILL_NAME: ${{ steps.skill.outputs.display_name }}
-          SKILL_VERSION: ${{ steps.skill.outputs.version }}
         run: |
           set -eu
-          # 发布可能触发限流等临时失败，失败后等待一段时间再重试一次
-          retry_wait="${PUBLISH_RETRY_WAIT:-60}"
-          publish_one() {
-            secure-skills publish "$SKILL_DIR" \
-              --slug "$SKILL_SLUG" \
-              --name "$SKILL_NAME" \
-              --version "$SKILL_VERSION" \
-              --changelog "发布 ${TAG}（${VERSION_TYPE} / ${CHANNEL}，version=${VERSION}）"
-          }
-          publish_one || {
-            echo "发布失败，等待 $retry_wait 秒后重试一次：$SKILL_DIR"
-            sleep "$retry_wait"
-            publish_one
-          }
+          strip_quotes() { sed -e "s/^['\"]//" -e "s/['\"]\$//"; }
+          for skill_dir in $CHANGED_SKILLS; do
+            frontmatter=$(sed -n '2,/^---$/p' "$skill_dir/SKILL.md")
+            slug=$(printf '%s\n' "$frontmatter" | sed -n 's/^slug:[[:space:]]*//p' | strip_quotes)
+            display_name=$(printf '%s\n' "$frontmatter" | sed -n 's/^displayName:[[:space:]]*//p' | strip_quotes)
+            [ -n "$slug" ] || { echo "$skill_dir/SKILL.md 缺少 slug 字段" >&2; exit 1; }
+            [ -n "$display_name" ] || { echo "$skill_dir/SKILL.md 缺少 displayName 字段" >&2; exit 1; }
+            bash scripts/ci/publish-secure-skills.sh "$skill_dir" "$slug" "$display_name" "$PUBLISH_MAX_RETRIES"
+          done
