@@ -1,16 +1,51 @@
 name: PushRequest
 
+# GitHub CI 去重 Action 使用（github-ci-dedup-action-use）1.0.2
+# dtapps/ci-dedup-action 按提交/分支/工作流/Job 查询历史成功记录；命中时整体跳过 check，
+# 避免同一提交被 push 与 pull_request 双触发后重复执行耗时的依赖安装与项目检查。
+
 on:
   push:
     branches: ['**']
   pull_request:
     branches: ['**']
 
+# 并发策略：同一提交的 push 与 pull_request 触发串行排队，绝不取消「正在运行」的旧运行。
+# group 必须用 PR 头提交：PR 事件的 github.sha 是临时合并提交，两种事件取值不同，
+# 只有 github.event.pull_request.head.sha 才能让 push / pull_request 进入同一组，
+# 前一个 run 跑完后后者才查得到成功记录，去重才生效。
+# cancel-in-progress: false 表示新运行进入 pending 等待，而非抢占/取消 in-progress。
+# queue: max 让同一 group 最多保留 100 个 pending（默认 queue: single 只留 1 个，
+# 新的会顶掉旧的 pending），按进入等待的先后 FIFO 依次执行，仅队列满的溢出运行被取消。
+# 注意：queue: max 不能与 cancel-in-progress: true 组合，否则 workflow 校验失败。
+concurrency:
+  group: push-check-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+  queue: max
+
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  build:
+  ci_dedup_check:
+    name: 检查去重
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.dedup.outputs.skip }}
+      matched_run_id: ${{ steps.dedup.outputs.matched_run_id }}
+    steps:
+      - name: 检查 CI 去重
+        id: dedup
+        uses: dtapps/ci-dedup-action@main
+        with:
+          workflow_file: push.yml
+          # 与下方 check Job 的名称一致（事件名会被 Action 自动归一化）
+          job_name: check
+
+  check:
+    needs: ci_dedup_check
+    if: needs.ci_dedup_check.outputs.skip != 'true'
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/dtapps/golang:latest
