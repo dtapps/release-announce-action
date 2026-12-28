@@ -18,6 +18,8 @@ YAML_TARGETS=(
   "release-announce.example.yml"
   "release-announce.issue.example.yml"
   "release-announce.discussions.example.yml"
+  "Taskfile.check.yml"
+  "Taskfile.yml"
 )
 YAML_EXCLUDES=()
 
