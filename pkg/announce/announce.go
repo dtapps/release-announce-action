@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 // 运行模式，与 Action 的 mode 参数取值保持一致：
